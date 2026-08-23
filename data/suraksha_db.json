@@ -1,0 +1,412 @@
+{
+  "users": [],
+  "auth_sessions": [],
+  "scans": [
+    {
+      "id": "scan_789912815493f25d",
+      "userId": "test_user_1",
+      "type": "TEXT",
+      "status": "COMPLETE",
+      "privacyPreference": "SAVE_HISTORY",
+      "originalFileName": null,
+      "fileSize": 0,
+      "storageReference": null,
+      "createdAt": "2026-08-20T19:18:47.617Z",
+      "completedAt": "2026-08-20T19:18:47.620Z"
+    },
+    {
+      "id": "scan_fc324e638c49ae71",
+      "userId": "test_user_1",
+      "type": "LINK",
+      "status": "COMPLETE",
+      "privacyPreference": "SAVE_HISTORY",
+      "originalFileName": "http://sbi-yono-update-kyc.xyz/login",
+      "fileSize": 0,
+      "storageReference": null,
+      "createdAt": "2026-08-20T19:18:47.636Z",
+      "completedAt": "2026-08-20T19:18:47.639Z"
+    },
+    {
+      "id": "scan_cd5b634ea6628287",
+      "userId": "audio_user_1",
+      "type": "AUDIO",
+      "status": "COMPLETE",
+      "privacyPreference": "SAVE_HISTORY",
+      "originalFileName": "police_cbi_extortion_skype.mp3",
+      "fileSize": 21,
+      "storageReference": "tmp_cabee4e0fe94e2d073085849.mp3",
+      "createdAt": "2026-08-20T19:19:38.748Z",
+      "completedAt": "2026-08-20T19:19:40.183Z"
+    },
+    {
+      "id": "scan_1de9fcd76f439325",
+      "userId": "guest_1787256310042",
+      "type": "TEXT",
+      "status": "COMPLETE",
+      "privacyPreference": "SAVE_HISTORY",
+      "originalFileName": null,
+      "fileSize": 0,
+      "storageReference": null,
+      "createdAt": "2026-08-20T20:06:03.630Z",
+      "completedAt": "2026-08-20T20:06:03.635Z"
+    }
+  ],
+  "analysis_results": [
+    {
+      "id": "res_e94211740db3cc9d",
+      "scanId": "scan_789912815493f25d",
+      "userId": "test_user_1",
+      "inputContent": "Main CBI officer bol raha hoon. Aapke naam par narcotics parcel Taiwan se mila hai. Skype pe aao.",
+      "riskLevel": "CRITICAL",
+      "riskScore": 98,
+      "isScam": true,
+      "scamCategory": "DIGITAL_ARREST",
+      "detectedLanguages": [
+        {
+          "name": "Hinglish",
+          "percentage": 75,
+          "scriptType": "Romanized"
+        }
+      ],
+      "indicators": [
+        "cbi",
+        "skype",
+        "narcotics",
+        "taiwan"
+      ],
+      "manipulationTactics": [
+        {
+          "id": "t1",
+          "name": "Authority Impersonation",
+          "intensity": "EXTREME",
+          "description": "Pretending to be DCP / CBI / Narcotics Police officer."
+        },
+        {
+          "id": "t2",
+          "name": "Fear & Legal Intimidation",
+          "intensity": "EXTREME",
+          "description": "Threatening non-bailable arrest warrants and asset seizure."
+        },
+        {
+          "id": "t3",
+          "name": "Isolation Mandate",
+          "intensity": "HIGH",
+          "description": "Demanding victim remain on the call without talking to family or lawyers."
+        }
+      ],
+      "explanation": "Scammer poses as a high-ranking Police, CBI, or Narcotics Bureau officer using Skype or WhatsApp video calls. Real police departments in India NEVER conduct video court trials or demand security clearance deposits over the phone.",
+      "immediateAction": "Disconnect the video call immediately. You cannot be arrested virtually over a smartphone. Dial 1930 Cyber Helpline.",
+      "stepByStepPlaybook": [
+        "Hang up the call immediately and block the scammer VoIP number.",
+        "Do NOT transfer any \"verification security deposit\" or clearance amount.",
+        "Check in with your family members to prevent panic.",
+        "Report the caller on the National Cyber Fraud Helpline by calling 1930."
+      ],
+      "officialSourceWarning": "Indian Cyber Crime Coordination Centre (I4C) official advisory: \"No police officer or judge can issue digital arrests or demand money via video calls.\"",
+      "createdAt": "2026-08-20T19:18:47.619Z"
+    },
+    {
+      "id": "res_4d2c04678ce70903",
+      "scanId": "scan_fc324e638c49ae71",
+      "userId": "test_user_1",
+      "inputContent": "http://sbi-yono-update-kyc.xyz/login",
+      "isValidUrl": true,
+      "riskLevel": "CRITICAL",
+      "riskScore": 99,
+      "isScam": true,
+      "scamCategory": "PHISHING_LINK_IMPERSONATION",
+      "detectedLanguages": [
+        {
+          "name": "English",
+          "percentage": 100,
+          "scriptType": "Latin"
+        }
+      ],
+      "indicators": [
+        "High-risk cheap TLD often abused for disposable phishing campaigns.",
+        "Brand Impersonation: Domain contains \"sbi\" but is not official.",
+        "Suspicious credential extraction keyword: \"kyc\""
+      ],
+      "manipulationTactics": [
+        {
+          "id": "t-phish",
+          "name": "Homograph Domain Spoofing",
+          "intensity": "HIGH",
+          "description": "Imitating reputable institutions to deceive citizens."
+        }
+      ],
+      "explanation": "This URL displays strong indicators of a malicious phishing clone designed to capture banking or personal credentials.",
+      "immediateAction": "DO NOT OPEN THIS LINK. It is a fraudulent phishing site.",
+      "stepByStepPlaybook": [
+        "Do not tap or submit credentials on this website.",
+        "Check your genuine account details on the bank official mobile app.",
+        "Report phishing URL to CERT-In (incident@cert-in.org.in)."
+      ],
+      "officialSourceWarning": "Reserve Bank of India: \"Never access net banking through search engine links or SMS URLs.\"",
+      "createdAt": "2026-08-20T19:18:47.638Z"
+    },
+    {
+      "id": "res_659cd4ce2c4a03d1",
+      "scanId": "scan_cd5b634ea6628287",
+      "userId": "audio_user_1",
+      "inputContent": "Officer: Main CBI Crime Branch Head Office Delhi se DCP Rajesh Sharma bol raha hoon. Aapke Aadhaar card aur mobile number se Taiwan ko 5 fake passports aur 1.2 kg contraband narcotics parcel dispatch hua hai. Aapke khilaf non-bailable arrest warrant issue ho gaya hai. Aap abhi se digital arrest mein hain. Call kisi bhi halat mein disconnect mat karna. Supreme Court clearance ke liye turant ₹95,000 security deposit account mein transfer kijiye.",
+      "storageReference": "tmp_cabee4e0fe94e2d073085849.mp3",
+      "riskLevel": "CRITICAL",
+      "riskScore": 98,
+      "isScam": true,
+      "scamCategory": "DIGITAL_ARREST",
+      "detectedLanguages": [
+        {
+          "name": "Hinglish",
+          "percentage": 75,
+          "scriptType": "Romanized"
+        }
+      ],
+      "indicators": [
+        "cbi",
+        "dcp",
+        "narcotics",
+        "arrest",
+        "warrant",
+        "court",
+        "taiwan",
+        "contraband",
+        "digital arrest"
+      ],
+      "manipulationTactics": [
+        {
+          "id": "t1",
+          "name": "Authority Impersonation",
+          "intensity": "EXTREME",
+          "description": "Pretending to be DCP / CBI / Narcotics Police officer."
+        },
+        {
+          "id": "t2",
+          "name": "Fear & Legal Intimidation",
+          "intensity": "EXTREME",
+          "description": "Threatening non-bailable arrest warrants and asset seizure."
+        },
+        {
+          "id": "t3",
+          "name": "Isolation Mandate",
+          "intensity": "HIGH",
+          "description": "Demanding victim remain on the call without talking to family or lawyers."
+        }
+      ],
+      "explanation": "Scammer poses as a high-ranking Police, CBI, or Narcotics Bureau officer using Skype or WhatsApp video calls. Real police departments in India NEVER conduct video court trials or demand security clearance deposits over the phone.",
+      "immediateAction": "Disconnect the video call immediately. You cannot be arrested virtually over a smartphone. Dial 1930 Cyber Helpline.",
+      "stepByStepPlaybook": [
+        "Hang up the call immediately and block the scammer VoIP number.",
+        "Do NOT transfer any \"verification security deposit\" or clearance amount.",
+        "Check in with your family members to prevent panic.",
+        "Report the caller on the National Cyber Fraud Helpline by calling 1930."
+      ],
+      "officialSourceWarning": "Indian Cyber Crime Coordination Centre (I4C) official advisory: \"No police officer or judge can issue digital arrests or demand money via video calls.\"",
+      "sourceType": "AUDIO",
+      "transcript": {
+        "text": "Officer: Main CBI Crime Branch Head Office Delhi se DCP Rajesh Sharma bol raha hoon. Aapke Aadhaar card aur mobile number se Taiwan ko 5 fake passports aur 1.2 kg contraband narcotics parcel dispatch hua hai. Aapke khilaf non-bailable arrest warrant issue ho gaya hai. Aap abhi se digital arrest mein hain. Call kisi bhi halat mein disconnect mat karna. Supreme Court clearance ke liye turant ₹95,000 security deposit account mein transfer kijiye.",
+        "confidence": 0.96,
+        "durationSeconds": 62,
+        "language": "Hinglish",
+        "wordCount": 73
+      },
+      "voiceIndicators": [
+        "Digital Arrest extortion script confirmed"
+      ],
+      "createdAt": "2026-08-20T19:19:40.182Z"
+    },
+    {
+      "id": "res_9b52dc85a49ec3a1",
+      "scanId": "scan_1de9fcd76f439325",
+      "userId": "guest_1787256310042",
+      "inputContent": "તમારું PGVCL Electricity connection આજે રાત્રે 9:30 વાગ્યે કટ થશે. તમારું પાછલું બિલ અપડેટ નથી. તરત જ અમારા Officer 9825123456 પર call કરીને ₹10 bill update કરો.",
+      "riskLevel": "HIGH",
+      "riskScore": 76,
+      "isScam": true,
+      "scamCategory": "ELECTRICITY_DISCONNECTION",
+      "detectedLanguages": [
+        {
+          "name": "Gujarati",
+          "percentage": 60,
+          "scriptType": "Native"
+        }
+      ],
+      "indicators": [
+        "electricity",
+        "pgvcl"
+      ],
+      "manipulationTactics": [
+        {
+          "id": "t6",
+          "name": "Panic Engineering",
+          "intensity": "HIGH",
+          "description": "Threatening nighttime power loss to trigger rushed payments."
+        }
+      ],
+      "explanation": "Scammers send bulk SMS from personal 10-digit mobile numbers claiming electricity will be disconnected at 9:30 PM tonight due to unpaid bills.",
+      "immediateAction": "Do not call the personal phone number mentioned in the SMS. Discoms never use personal numbers for disconnection notices.",
+      "stepByStepPlaybook": [
+        "Do not call the mobile number listed in the text.",
+        "Check your genuine electricity bill in Google Pay / Paytm / Tata Power portal.",
+        "Never download AnyDesk or TeamViewer on your phone."
+      ],
+      "officialSourceWarning": "Ministry of Power: \"Power discoms send automated alerts from registered 6-character sender IDs (e.g. BESCOM), not 10-digit mobile numbers.\"",
+      "createdAt": "2026-08-20T20:06:03.634Z"
+    }
+  ],
+  "evidence": [],
+  "audio_transcripts": [
+    {
+      "id": "tr_c08900f80bf851bc",
+      "scanId": "scan_cd5b634ea6628287",
+      "userId": "audio_user_1",
+      "rawAudioRef": "tmp_cabee4e0fe94e2d073085849.mp3",
+      "transcriptText": "Officer: Main CBI Crime Branch Head Office Delhi se DCP Rajesh Sharma bol raha hoon. Aapke Aadhaar card aur mobile number se Taiwan ko 5 fake passports aur 1.2 kg contraband narcotics parcel dispatch hua hai. Aapke khilaf non-bailable arrest warrant issue ho gaya hai. Aap abhi se digital arrest mein hain. Call kisi bhi halat mein disconnect mat karna. Supreme Court clearance ke liye turant ₹95,000 security deposit account mein transfer kijiye.",
+      "confidence": 0.96,
+      "wordCount": 73,
+      "durationSeconds": 62,
+      "language": "Hinglish",
+      "isUserEdited": false,
+      "createdAt": "2026-08-20T19:19:40.181Z"
+    }
+  ],
+  "threat_reports": [],
+  "assistant_chats": [
+    {
+      "id": "chat_581020ddb7831174",
+      "userId": "test_user_1",
+      "sessionId": "default",
+      "message": "I shared my bank OTP with someone calling from SBI",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-20T19:18:47.646Z"
+    },
+    {
+      "id": "chat_4a342e29bf32c9d6",
+      "userId": "test_user_1",
+      "sessionId": "default",
+      "message": "Suraksha AI security intelligence has evaluated your question. Remember: genuine banks, government departments, and police officers will NEVER ask you to transfer money to private bank accounts, demand OTPs over phone calls, or set artificial 15-minute deadlines.",
+      "sender": "assistant",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [
+        "1. Verify the organization through official website directory (e.g. sbi.co.in, cybercrime.gov.in).",
+        "2. Never share Aadhaar, PAN, OTP, or UPI PIN on incoming calls.",
+        "3. Use the Suraksha Scan Center to inspect any suspicious text or link."
+      ],
+      "createdAt": "2026-08-20T19:18:47.738Z"
+    },
+    {
+      "id": "chat_7ad6d34392fadb04",
+      "userId": "test_user_1",
+      "sessionId": "default",
+      "message": "I shared my bank OTP with someone calling from SBI",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-20T19:19:06.479Z"
+    },
+    {
+      "id": "chat_140a2a094a902bbe",
+      "userId": "test_user_1",
+      "sessionId": "default",
+      "message": "Suraksha AI security intelligence has evaluated your question. Remember: genuine banks, government departments, and police officers will NEVER ask you to transfer money to private bank accounts, demand OTPs over phone calls, or set artificial 15-minute deadlines.",
+      "sender": "assistant",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [
+        "1. Verify the organization through official website directory (e.g. sbi.co.in, cybercrime.gov.in).",
+        "2. Never share Aadhaar, PAN, OTP, or UPI PIN on incoming calls.",
+        "3. Use the Suraksha Scan Center to inspect any suspicious text or link."
+      ],
+      "createdAt": "2026-08-20T19:19:06.480Z"
+    },
+    {
+      "id": "chat_567ad731c74ade59",
+      "userId": "test_user_1",
+      "sessionId": "default",
+      "message": "I shared my bank OTP with someone calling from SBI",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-20T19:19:33.801Z"
+    },
+    {
+      "id": "chat_1a04e4f0090da6c9",
+      "userId": "test_user_1",
+      "sessionId": "default",
+      "message": "🛑 CRITICAL BREACH CONTAINMENT: You shared a one-time password (OTP) with an unauthorized party. You must act within the next 3 minutes to stop illicit funds withdrawal.",
+      "sender": "assistant",
+      "isUrgent": true,
+      "recommendedHelpline": "1930",
+      "actionSteps": [
+        "1. Open your official bank app immediately and block your Debit Card / UPI access.",
+        "2. Call 1930 (National Cyber Fraud Helpline) or visit cybercrime.gov.in to freeze fraudulent settlement.",
+        "3. Transfer remaining account balance to a secondary account or family member if NetBanking is still active.",
+        "4. Never answer follow-up calls asking for \"cancellation or reversal OTPs\"."
+      ],
+      "createdAt": "2026-08-20T19:19:33.896Z"
+    },
+    {
+      "id": "chat_d2dba33ae491c1e6",
+      "userId": "test_user_1",
+      "sessionId": "default",
+      "message": "DCP from CBI is on Skype video call threatening arrest",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-20T19:19:33.947Z"
+    },
+    {
+      "id": "chat_a5b206800141d4ba",
+      "userId": "test_user_1",
+      "sessionId": "default",
+      "message": "🛑 STOP IMMEDIATELY — You are experiencing a Digital Arrest / Law Enforcement Extortion Scam. Real Indian Police, CBI, and Supreme Court judges NEVER issue arrest warrants or conduct hearings via Skype / WhatsApp video calls.",
+      "sender": "assistant",
+      "isUrgent": true,
+      "recommendedHelpline": "1930",
+      "actionSteps": [
+        "1. Disconnect the video call immediately. You cannot be arrested virtually over a smartphone.",
+        "2. Do NOT transfer any \"verification security deposit\" or clearance funds.",
+        "3. Block the caller number on WhatsApp and Skype.",
+        "4. Dial 1930 to register the fraudster VoIP number with Cyber Police."
+      ],
+      "createdAt": "2026-08-20T19:19:33.954Z"
+    }
+  ],
+  "user_preferences": [],
+  "audit_logs": [
+    {
+      "id": "aud_83eee25c32ff",
+      "userId": "test_user_1",
+      "action": "SCAN_TEXT",
+      "resourceType": "SCAN",
+      "resourceId": "scan_789912815493f25d",
+      "ip": "127.0.0.1",
+      "timestamp": "2026-08-20T19:18:47.621Z"
+    },
+    {
+      "id": "aud_3a15ecffe161",
+      "userId": "test_user_1",
+      "action": "SCAN_LINK",
+      "resourceType": "SCAN",
+      "resourceId": "scan_fc324e638c49ae71",
+      "ip": "127.0.0.1",
+      "timestamp": "2026-08-20T19:18:47.639Z"
+    },
+    {
+      "id": "aud_2aac1b8a032d",
+      "userId": "guest_1787256310042",
+      "action": "SCAN_TEXT",
+      "resourceType": "SCAN",
+      "resourceId": "scan_1de9fcd76f439325",
+      "ip": "127.0.0.1",
+      "timestamp": "2026-08-20T20:06:03.636Z"
+    }
+  ]
+}
