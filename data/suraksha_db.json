@@ -49,6 +49,18 @@
       "storageReference": null,
       "createdAt": "2026-08-20T20:06:03.630Z",
       "completedAt": "2026-08-20T20:06:03.635Z"
+    },
+    {
+      "id": "scan_9c09ab72c774bba3",
+      "userId": "guest_1788201975894",
+      "type": "TEXT",
+      "status": "COMPLETE",
+      "privacyPreference": "SAVE_HISTORY",
+      "originalFileName": null,
+      "fileSize": 0,
+      "storageReference": null,
+      "createdAt": "2026-08-31T18:46:41.120Z",
+      "completedAt": "2026-08-31T18:46:41.175Z"
     }
   ],
   "analysis_results": [
@@ -252,6 +264,13 @@
       ],
       "officialSourceWarning": "Ministry of Power: \"Power discoms send automated alerts from registered 6-character sender IDs (e.g. BESCOM), not 10-digit mobile numbers.\"",
       "createdAt": "2026-08-20T20:06:03.634Z"
+    },
+    {
+      "id": "res_ea25a1d06e34a8f0",
+      "scanId": "scan_9c09ab72c774bba3",
+      "userId": "guest_1788201975894",
+      "inputContent": "Dear Customer, aapka SBI YONO account block hone wala hai today. Turant KYC update karne ke liye iss link par click kare: http://sbi-secure-yono-update.in/verify warna card blocked ho jayega.",
+      "createdAt": "2026-08-31T18:46:41.174Z"
     }
   ],
   "evidence": [],
@@ -377,6 +396,48 @@
         "4. Dial 1930 to register the fraudster VoIP number with Cyber Police."
       ],
       "createdAt": "2026-08-20T19:19:33.954Z"
+    },
+    {
+      "id": "chat_903545251aaeb595",
+      "userId": "guest_1788201975894",
+      "sessionId": "default",
+      "message": "I shared my bank OTP with someone",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T18:49:06.007Z"
+    },
+    {
+      "id": "chat_71582677bb301cef",
+      "userId": "guest_1788201975894",
+      "sessionId": "default",
+      "sender": "assistant",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T18:49:06.048Z"
+    },
+    {
+      "id": "chat_c5f1991d01bd8323",
+      "userId": "guest_1788201975894",
+      "sessionId": "default",
+      "message": "Someone says they are CBI police on video call",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T18:49:10.255Z"
+    },
+    {
+      "id": "chat_cdeda3b981afa7a5",
+      "userId": "guest_1788201975894",
+      "sessionId": "default",
+      "sender": "assistant",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T18:49:10.256Z"
     }
   ],
   "user_preferences": [],
@@ -407,6 +468,15 @@
       "resourceId": "scan_1de9fcd76f439325",
       "ip": "127.0.0.1",
       "timestamp": "2026-08-20T20:06:03.636Z"
+    },
+    {
+      "id": "aud_9882b85ccef8",
+      "userId": "guest_1788201975894",
+      "action": "SCAN_TEXT",
+      "resourceType": "SCAN",
+      "resourceId": "scan_9c09ab72c774bba3",
+      "ip": "127.0.0.1",
+      "timestamp": "2026-08-31T18:46:41.176Z"
     }
   ]
 }
