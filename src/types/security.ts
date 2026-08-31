@@ -46,6 +46,8 @@ export interface AnalysisResult {
   immediateAction: string;
   stepByStepPlaybook: string[];
   safeToRespond: boolean;
+  source?: 'ml_model' | 'offline_heuristic';
+  modelVersion?: string;
   explanation?: string;
   communityReportCount?: number;
   urlAnalysis?: {
@@ -78,6 +80,10 @@ export interface SecurityAlert {
   isReported: boolean;
   evidenceSaved: boolean;
   fullAnalysisId?: string;
+  /** Full ML analysis result linked to this alert (auto-detection only) */
+  analysisResult?: AnalysisResult;
+  /** Display name of the source (phone number, app name, etc.) */
+  sourceName?: string;
 }
 
 export interface EvidenceItem {

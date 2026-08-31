@@ -9,7 +9,7 @@ import { VerificationChecklistNative } from '../components/native/VerificationCh
 import { saveEvidenceToVault } from '../services/api/apiClient';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
-import { RADIUS, SPACING, TOUCH_TARGET } from '../theme/tokens';
+import { RADIUS, SPACING } from '../theme/tokens';
 
 interface AnalysisResultScreenProps {
   result: AnalysisResult;
@@ -24,7 +24,6 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
 }) => {
   const { colors, isDark } = useTheme();
   const [isSaved, setIsSaved] = useState(false);
-  const [isReported, setIsReported] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const isCriticalOrHigh = result.riskLevel === 'CRITICAL' || result.riskLevel === 'HIGH';
@@ -43,7 +42,7 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
       });
       setIsSaved(true);
       Alert.alert('Saved to Vault', 'Encrypted evidence securely stored in your on-device Locker.');
-    } catch (e) {
+    } catch {
       setIsSaved(true);
       Alert.alert('Saved to Vault', 'Threat record stored in local locker.');
     } finally {
@@ -61,7 +60,7 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
 
   const handleReportCybercrime = () => {
     Linking.openURL('https://cybercrime.gov.in').catch(() => {
-      Alert.alert('Cyber Crime Portal', 'Please visit https://cybercrime.gov.in to lodge an official complaint.');
+      Alert.alert('Cyber Crime Portal', 'Please visit https://cybercrime.gov.in or dial 1930 to lodge an official complaint.');
     });
   };
 
@@ -70,16 +69,31 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
       contentContainerStyle={[styles.container, { backgroundColor: colors.background }]}
       showsVerticalScrollIndicator={false}
     >
-      {/* Top Security Dossier Header */}
-      <View style={styles.topNav}>
-        <TouchableOpacity onPress={onBack} activeOpacity={0.7} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={18} color={colors.text} />
-          <Text style={[styles.backBtnText, { color: colors.text }]}>New Scan</Text>
-        </TouchableOpacity>
-
-        <View style={styles.dossierBadge}>
+      {/* Top Metadata Row (No duplicate back button) */}
+      <View style={styles.topMetaRow}>
+        <View style={[styles.dossierBadge, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : colors.surface, borderColor: colors.border }]}>
+          <Ionicons name="document-text-outline" size={12} color={colors.textMuted} style={{ marginRight: 4 }} />
           <Text style={[styles.dossierText, { color: colors.textMuted }]}>
             DOSSIER #{result.id ? result.id.slice(0, 8).toUpperCase() : 'SRK-902'}
+          </Text>
+        </View>
+
+        <View
+          style={[
+            styles.sourceBadge,
+            {
+              backgroundColor: result.source === 'ml_model' ? (isDark ? 'rgba(99, 102, 241, 0.2)' : '#e0e7ff') : colors.surface,
+              borderColor: result.source === 'ml_model' ? '#6366f1' : colors.border,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.sourceBadgeText,
+              { color: result.source === 'ml_model' ? (isDark ? '#a5b4fc' : '#4338ca') : colors.textSecondary },
+            ]}
+          >
+            {result.source === 'ml_model' ? '🤖 AI Model (MuRIL)' : '⚡ Offline Heuristic'}
           </Text>
         </View>
       </View>
@@ -89,17 +103,17 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
         style={[
           styles.resultCard,
           {
-            borderColor: isCriticalOrHigh ? colors.danger : colors.primary,
+            borderColor: isCriticalOrHigh ? colors.danger : colors.success,
             backgroundColor: colors.card,
           },
         ]}
       >
         <View style={styles.cardHeader}>
-          <View style={{ flex: 1, paddingRight: 8 }}>
-            <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>
-              THREAT CLASSIFICATION
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={[styles.cardSubtitle, { color: isCriticalOrHigh ? colors.danger : colors.success }]}>
+              {isCriticalOrHigh ? 'THREAT DETECTED' : 'SAFETY VERIFIED'}
             </Text>
-            <Text style={[styles.cardTitle, { color: colors.text }]}>
+            <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={2}>
               {result.scamCategory}
             </Text>
           </View>
@@ -123,7 +137,7 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
             name={isCriticalOrHigh ? 'alert-circle' : 'checkmark-circle'}
             size={22}
             color={isCriticalOrHigh ? colors.danger : colors.success}
-            style={{ marginRight: 8 }}
+            style={{ marginRight: 8, marginTop: 1 }}
           />
           <View style={{ flex: 1 }}>
             <Text
@@ -133,38 +147,38 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
               ]}
             >
               {isCriticalOrHigh
-                ? '🛑 STOP: HIGH COERCION DETECTED'
-                : '✅ SAFE: NO SCAM INDICATORS FOUND'}
+                ? '🛑 HIGH RISK SCAM DETECTED'
+                : '✅ SAFE: NO SCAM INDICATORS'}
             </Text>
             <Text style={[styles.directiveDesc, { color: colors.text }]}>
               {isCriticalOrHigh
-                ? 'Do not transfer money, share OTPs, or install APK files. Disconnect contact immediately.'
+                ? (result.immediateAction || 'Do not transfer money, share OTPs, or install APK files. Disconnect contact immediately.')
                 : 'Message does not exhibit psychological pressure or known extortion signatures.'}
             </Text>
           </View>
         </View>
       </View>
 
-      {/* 4 Instant Action Buttons Grid */}
-      <View style={styles.actionButtonsGrid}>
+      {/* 2x2 Quick Action Buttons Grid */}
+      <View style={styles.actionGrid}>
         {isCriticalOrHigh && onOpenSOS && (
           <TouchableOpacity
             onPress={onOpenSOS}
             activeOpacity={0.8}
-            style={[styles.actionBtnTile, { backgroundColor: colors.danger }]}
+            style={[styles.actionGridItem, { backgroundColor: colors.danger }]}
           >
             <Ionicons name="warning" size={18} color="#ffffff" />
-            <Text style={styles.actionBtnTileText}>Emergency SOS</Text>
+            <Text style={styles.actionGridItemText}>Emergency SOS</Text>
           </TouchableOpacity>
         )}
 
         <TouchableOpacity
           onPress={handleShareOnWhatsApp}
           activeOpacity={0.8}
-          style={[styles.actionBtnTile, { backgroundColor: '#25D366' }]}
+          style={[styles.actionGridItem, { backgroundColor: '#25D366' }]}
         >
           <Ionicons name="logo-whatsapp" size={18} color="#ffffff" />
-          <Text style={styles.actionBtnTileText}>Warn Family</Text>
+          <Text style={styles.actionGridItemText}>Warn Family</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -172,36 +186,43 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
           disabled={isSaved || saving}
           activeOpacity={0.8}
           style={[
-            styles.actionBtnTile,
+            styles.actionGridItem,
             {
-              backgroundColor: isSaved ? colors.surface : colors.primary,
+              backgroundColor: isSaved ? (isDark ? 'rgba(99,102,241,0.15)' : '#e0e7ff') : colors.primary,
               borderWidth: isSaved ? 1 : 0,
-              borderColor: colors.border,
+              borderColor: colors.primary,
             },
           ]}
         >
           <Ionicons
-            name={isSaved ? 'checkmark' : 'lock-closed'}
+            name={isSaved ? 'checkmark-circle' : 'lock-closed'}
             size={18}
             color={isSaved ? colors.primaryLight : '#ffffff'}
           />
           <Text
             style={[
-              styles.actionBtnTileText,
+              styles.actionGridItemText,
               { color: isSaved ? colors.primaryLight : '#ffffff' },
             ]}
           >
-            {isSaved ? 'In Vault' : 'Save Vault'}
+            {isSaved ? 'In Evidence Locker' : 'Save to Locker'}
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={handleReportCybercrime}
           activeOpacity={0.8}
-          style={[styles.actionBtnTile, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]}
+          style={[
+            styles.actionGridItem,
+            {
+              backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : colors.card,
+              borderWidth: 1,
+              borderColor: colors.border,
+            },
+          ]}
         >
           <Ionicons name="flag-outline" size={18} color={colors.text} />
-          <Text style={[styles.actionBtnTileText, { color: colors.text }]}>Report 1930</Text>
+          <Text style={[styles.actionGridItemText, { color: colors.text }]}>Report (1930)</Text>
         </TouchableOpacity>
       </View>
 
@@ -210,10 +231,10 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
         <View style={styles.sectionCardHeader}>
           <Ionicons name="analytics" size={18} color={colors.primaryLight} style={{ marginRight: 6 }} />
           <Text style={[styles.sectionHeading, { color: colors.text }]}>
-            Forensic Intelligence Analysis
+            AI Forensic Analysis
           </Text>
         </View>
-        <Text style={[styles.explanationText, { color: colors.text }]}>
+        <Text style={[styles.explanationText, { color: colors.textSecondary }]}>
           {result.explanation}
         </Text>
       </View>
@@ -225,7 +246,7 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
         </View>
       )}
 
-      {/* Verification Checklist */}
+      {/* Actionable Verification Checklist */}
       <View style={{ marginTop: SPACING.xs }}>
         <VerificationChecklistNative
           title="ACTIONABLE SAFETY PLAYBOOK"
@@ -245,11 +266,23 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
       {/* Scanned Input Snapshot */}
       <View style={[styles.inputSnapshotCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <Text style={[styles.snapshotLabel, { color: colors.textSecondary }]}>
-          SCANNED CONTENT SNAPSHOT
+          SCANNED CONTENT
         </Text>
         <Text style={[styles.snapshotContent, { color: colors.textMuted }]} numberOfLines={4}>
           "{result.inputContent}"
         </Text>
+      </View>
+
+      {/* Big Primary Action: Scan Another */}
+      <View style={styles.bottomActionRow}>
+        <TouchableOpacity
+          onPress={onBack}
+          activeOpacity={0.85}
+          style={[styles.primaryScanBtn, { backgroundColor: colors.primary }]}
+        >
+          <Ionicons name="scan" size={18} color="#ffffff" style={{ marginRight: 8 }} />
+          <Text style={styles.primaryScanBtnText}>Scan Another Message</Text>
+        </TouchableOpacity>
       </View>
     </ScrollView>
   );
@@ -258,41 +291,43 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: SPACING.md,
-    paddingTop: SPACING.xs,
-    paddingBottom: 90,
+    paddingTop: SPACING.sm,
+    paddingBottom: 110,
   },
-  topNav: {
+  topMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: SPACING.sm,
   },
-  backBtn: {
+  dossierBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    gap: 4,
-  },
-  backBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  dossierBadge: {
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: RADIUS.sm,
+    borderWidth: 1,
   },
   dossierText: {
     fontSize: 10,
     fontWeight: '800',
     fontFamily: 'monospace',
   },
+  sourceBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  sourceBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
   resultCard: {
     borderRadius: RADIUS.xl,
     padding: SPACING.md,
     borderWidth: 1.5,
-    marginVertical: SPACING.xs,
+    marginBottom: SPACING.sm,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -302,11 +337,11 @@ const styles = StyleSheet.create({
   },
   cardSubtitle: {
     fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontWeight: '900',
+    letterSpacing: 0.8,
   },
   cardTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '900',
     marginTop: 2,
   },
@@ -325,26 +360,30 @@ const styles = StyleSheet.create({
   },
   directiveDesc: {
     fontSize: 11,
-    marginTop: 2,
-    lineHeight: 15,
+    marginTop: 3,
+    lineHeight: 16,
   },
-  actionButtonsGrid: {
+  actionGrid: {
     flexDirection: 'row',
-    gap: 6,
-    marginVertical: SPACING.sm,
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    marginVertical: SPACING.xs,
+    gap: SPACING.xs,
   },
-  actionBtnTile: {
-    flex: 1,
+  actionGridItem: {
+    width: '48.5%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 12,
-    borderRadius: RADIUS.md,
+    gap: 6,
+    paddingVertical: 13,
+    paddingHorizontal: 8,
+    borderRadius: RADIUS.lg,
+    minHeight: 46,
   },
-  actionBtnTileText: {
+  actionGridItemText: {
     color: '#ffffff',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
   },
   sectionCard: {
@@ -381,6 +420,27 @@ const styles = StyleSheet.create({
   snapshotContent: {
     fontSize: 11,
     fontStyle: 'italic',
-    lineHeight: 15,
+    lineHeight: 16,
+  },
+  bottomActionRow: {
+    marginTop: SPACING.md,
+    marginBottom: SPACING.md,
+  },
+  primaryScanBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: RADIUS.xl,
+    elevation: 3,
+    shadowColor: '#6366f1',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  primaryScanBtnText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '800',
   },
 });

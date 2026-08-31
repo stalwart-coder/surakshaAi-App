@@ -163,6 +163,11 @@ export async function analyzeWithSurakshaNLP(
     officialHelpline,
     immediateAction,
     stepByStepPlaybook,
-    safeToRespond: riskLevel === 'SAFE'
+    safeToRespond: riskLevel === 'SAFE',
+    source: 'offline_heuristic',
+    modelVersion: 'SurakshaNLP-Heuristic-v2.0'
   };
 }
+
+export const heuristicScan = analyzeWithSurakshaNLP;
+

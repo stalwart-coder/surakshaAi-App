@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSecurity } from '../../store/securityStore';
 import { useAuth } from '../../store/authStore';
 import { useTheme } from '../../theme/ThemeContext';
@@ -30,6 +31,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   onOpenHistory,
   onOpenLanguage,
 }) => {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { alerts, protectionActive, language } = useSecurity();
   const { colors, isDark } = useTheme();
@@ -38,7 +40,16 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
 
   if (isSubView) {
     return (
-      <View style={[styles.subHeaderContainer, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+      <View
+        style={[
+          styles.subHeaderContainer,
+          {
+            backgroundColor: colors.card,
+            borderBottomColor: colors.border,
+            paddingTop: Math.max(insets.top, 8) + 4,
+          },
+        ]}
+      >
         <TouchableOpacity
           onPress={onBack}
           activeOpacity={0.7}
@@ -75,19 +86,38 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   }
 
   return (
-    <View style={[styles.mainHeaderContainer, { backgroundColor: colors.background }]}>
+    <View
+      style={[
+        styles.mainHeaderContainer,
+        {
+          backgroundColor: colors.background,
+          paddingTop: Math.max(insets.top, 8) + 6,
+        },
+      ]}
+    >
       {/* Top Profile / Brand Row */}
       <View style={styles.topRow}>
         <View style={styles.userSection}>
           <TouchableOpacity
             onPress={onOpenSettings}
             activeOpacity={0.8}
-            style={[styles.avatarCircle, { backgroundColor: colors.surface, borderColor: protectionActive ? colors.primary : colors.warning }]}
+            style={[
+              styles.avatarCircle,
+              {
+                backgroundColor: colors.surface,
+                borderColor: protectionActive ? colors.primary : colors.warning,
+              },
+            ]}
           >
             <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primaryLight, fontWeight: '900' }]}>
               {user?.name ? user.name.charAt(0).toUpperCase() : 'S'}
             </Text>
-            <View style={[styles.avatarStatusDot, { backgroundColor: protectionActive ? colors.primary : colors.warning }]} />
+            <View
+              style={[
+                styles.avatarStatusDot,
+                { backgroundColor: protectionActive ? colors.primary : colors.warning },
+              ]}
+            />
           </TouchableOpacity>
 
           <View style={styles.nameBlock}>
@@ -95,13 +125,20 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
               <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text, fontWeight: '800' }]}>
                 Suraksha AI
               </Text>
-              <View style={[styles.shieldPill, { backgroundColor: colors.primaryMuted, borderColor: colors.primary }]}>
+              <View
+                style={[
+                  styles.shieldPill,
+                  { backgroundColor: colors.primaryMuted, borderColor: colors.primary },
+                ]}
+              >
                 <View style={styles.pulseDot} />
-                <Text style={styles.shieldPillText}>SHIELD LIVE</Text>
+                <Text style={styles.shieldPillText}>
+                  {protectionActive ? 'SHIELD ACTIVE' : 'PAUSED'}
+                </Text>
               </View>
             </View>
             <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
-              🇮🇳 India Cyber Defense v2.4
+              Digital Safety Companion
             </Text>
           </View>
         </View>
@@ -118,16 +155,6 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
               <Text style={[styles.langText, { color: colors.textSecondary }]}>
                 {language === 'hi' ? 'HI' : 'EN'}
               </Text>
-            </TouchableOpacity>
-          )}
-
-          {onOpenHistory && (
-            <TouchableOpacity
-              onPress={onOpenHistory}
-              activeOpacity={0.7}
-              style={[styles.headerIconBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-            >
-              <Ionicons name="time-outline" size={17} color={colors.textSecondary} />
             </TouchableOpacity>
           )}
 
@@ -154,7 +181,6 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
 const styles = StyleSheet.create({
   mainHeaderContainer: {
     paddingHorizontal: SPACING.md,
-    paddingTop: SPACING.xs,
     paddingBottom: SPACING.xs,
   },
   topRow: {
@@ -257,7 +283,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
+    paddingBottom: SPACING.sm,
     borderBottomWidth: 1,
   },
   backButton: {

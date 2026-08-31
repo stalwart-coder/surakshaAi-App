@@ -78,7 +78,10 @@ const SCAM_PATTERNS = [
   },
 ];
 
-function analyzeTextMessage(text) {
+const ML_API_BASE_URL = process.env.ML_API_BASE_URL || 'https://8000-gpu-t4-s-kkb-ass1c0-1y5i2rsva4dac-c.asia-southeast1-0.prod.colab.dev';
+const USE_ML_MODEL = process.env.USE_ML_MODEL !== 'false';
+
+function heuristicAnalyzeTextMessage(text) {
   const content = text.trim();
   const lower = content.toLowerCase();
 
@@ -133,7 +136,7 @@ function analyzeTextMessage(text) {
     isScam = true;
   }
 
-  const category = matchedPattern ? matchedPattern.category : isScam ? 'SUSPICIOUS_COMMUNICATION' : 'SAFE_COMMUNICATION';
+  const category = matchedPattern ? matchedPattern.title || matchedPattern.category : isScam ? 'Suspicious Solicitation' : 'Safe Communication';
   const explanation = matchedPattern ? matchedPattern.explanation : isScam ? 'SurakshaNLP detected suspicious urgency and reward keywords.' : 'No harmful threat or psychological coercion triggers identified in this message.';
   const immediateAction = matchedPattern ? matchedPattern.immediateAction : isScam ? 'Verify the sender identity before replying or clicking.' : 'This message appears safe. Proceed normally.';
   const playbook = matchedPattern ? matchedPattern.stepByStepPlaybook : ['Verify sender identity.', 'Never share one-time passwords (OTP).'];
@@ -151,9 +154,51 @@ function analyzeTextMessage(text) {
     immediateAction,
     stepByStepPlaybook: playbook,
     officialSourceWarning: matchedPattern ? matchedPattern.officialSourceWarning : null,
+    source: 'offline_heuristic',
+    modelVersion: 'SurakshaNLP-Heuristic-v2.0',
   };
+}
+
+async function analyzeTextMessage(text) {
+  if (USE_ML_MODEL) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
+
+      const response = await fetch(`${ML_API_BASE_URL}/predict`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+
+      if (response.ok) {
+        const mlData = await response.json();
+        const heuristic = heuristicAnalyzeTextMessage(text);
+        const riskLevel = mlData.risk_level || heuristic.riskLevel;
+        const riskScore = Math.round(Number(mlData.confidence_score) || (riskLevel === 'HIGH' ? 92 : heuristic.riskScore));
+
+        return {
+          ...heuristic,
+          riskLevel,
+          riskScore,
+          isScam: riskLevel !== 'SAFE',
+          source: 'ml_model',
+          modelVersion: mlData.model_version || 'SurakshaNLP-MuRIL-v1.0',
+        };
+      }
+    } catch (e) {
+      // Automatic fallback to heuristic
+    }
+  }
+
+  return heuristicAnalyzeTextMessage(text);
 }
 
 module.exports = {
   analyzeTextMessage,
+  heuristicAnalyzeTextMessage,
 };
+

@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ActivityIndicator, Modal, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { View, Text, StyleSheet, ActivityIndicator, Modal, TouchableOpacity, Alert } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import * as Notifications from 'expo-notifications';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { AuthProvider, useAuth } from './src/store/authStore';
 import { SecurityProvider, useSecurity } from './src/store/securityStore';
@@ -35,11 +37,24 @@ import { ScanHistoryScreen } from './src/screens/ScanHistoryScreen';
 import { FamilyScreen } from './src/screens/FamilyScreen';
 import { AssistantScreen } from './src/screens/AssistantScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
+import { AutoProtectionScreen } from './src/screens/AutoProtectionScreen';
+import { PermissionOnboardingScreen } from './src/screens/PermissionOnboardingScreen';
 import { ScanType, SecurityAlert, AnalysisResult } from './src/types/security';
-import { analyzeWithSurakshaNLP } from './src/services/ai/surakshaNLP';
+
+// Background task registration (must be imported at top level)
+import './src/tasks/smsBackgroundTask';
+
+// Automatic protection services
+import { setupNotificationChannels, requestNotificationPermission } from './src/services/alerts/notificationService';
+import { startClipboardMonitor, stopClipboardMonitor } from './src/services/monitoring/clipboardMonitor';
+import { runSmsScanCycle } from './src/services/monitoring/smsMonitor';
+import { surakshaStorage, STORAGE_KEYS } from './src/services/storage/asyncStorage';
+import { analyzeWithML } from './src/services/mlNLP';
+import { AppLockModal } from './src/components/security/AppLockModal';
+import { appLockService } from './src/services/auth/appLockService';
 
 type AuthViewType = 'LOGIN' | 'REGISTER' | 'PHONE_OTP' | 'FORGOT_PASSWORD';
-type SubViewType = 'NONE' | 'VAULT' | 'HISTORY' | 'FAMILY' | 'ASSISTANT' | 'HOW_TO_USE' | 'GUIDE_REPLAY' | 'ALERTS_DETAIL';
+type SubViewType = 'NONE' | 'VAULT' | 'HISTORY' | 'FAMILY' | 'ASSISTANT' | 'HOW_TO_USE' | 'GUIDE_REPLAY' | 'ALERTS_DETAIL' | 'AUTO_PROTECTION' | 'PERMISSION_ONBOARDING';
 
 const MainAppContent: React.FC = () => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
@@ -53,72 +68,106 @@ const MainAppContent: React.FC = () => {
   const [activeSubView, setActiveSubView] = useState<SubViewType>('NONE');
   const [langModalOpen, setLangModalOpen] = useState(false);
 
-  // Subview Title map
-  const getSubViewTitle = () => {
-    switch (activeSubView) {
-      case 'VAULT':
-        return { title: 'Evidence Locker', subtitle: 'Encrypted scam artifacts & reports' };
-      case 'HISTORY':
-        return { title: 'Scan History', subtitle: 'On-device forensic logs' };
-      case 'FAMILY':
-        return { title: 'Family Protection Circle', subtitle: 'Safeguard parents & elders' };
-      case 'ASSISTANT':
-        return { title: 'Suraksha AI Copilot', subtitle: 'Real-time anti-extortion advisor' };
-      case 'HOW_TO_USE':
-        return { title: 'User Help Guide', subtitle: 'Features & emergency workflows' };
-      case 'GUIDE_REPLAY':
-        return { title: 'Interactive Tour', subtitle: 'Onboarding walkthrough' };
-      default:
-        return { title: 'Details', subtitle: '' };
+  // Permission onboarding
+  const [showPermOnboarding, setShowPermOnboarding] = useState(false);
+
+  // App Lock Security States
+  const [isLocked, setIsLocked] = useState(false);
+  const [isSettingPinModal, setIsSettingPinModal] = useState(false);
+
+  // Clipboard scam detection modal
+  const [clipboardScamModal, setClipboardScamModal] = useState<{
+    visible: boolean;
+    text: string;
+    score: number;
+    signals: string[];
+  }>({ visible: false, text: '', score: 0, signals: [] });
+  const [clipboardAnalyzing, setClipboardAnalyzing] = useState(false);
+
+  // Initialize protection services when user is authenticated
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const init = async () => {
+      // Setup notification channels
+      await setupNotificationChannels();
+      await requestNotificationPermission();
+
+      // Check if permission onboarding was shown
+      const permDone = await surakshaStorage.getString(STORAGE_KEYS.PERMISSION_ONBOARDING_DONE);
+      if (!permDone) {
+        setShowPermOnboarding(true);
+      }
+
+      // Check if App Lock is enabled
+      const lockConfig = await appLockService.getLockConfig();
+      if (lockConfig.isEnabled && lockConfig.hasPin) {
+        setIsLocked(true);
+      }
+
+      // Live 5-minute active SMS / Threat scan interval
+      runSmsScanCycle();
+      const smsInterval = setInterval(() => {
+        runSmsScanCycle();
+      }, 5 * 60 * 1000);
+
+      return () => {
+        clearInterval(smsInterval);
+      };
+    };
+
+    let cleanupTimer: (() => void) | undefined;
+    init().then((fn) => {
+      cleanupTimer = fn;
+    });
+
+    // Notification tap handler — open app to alerts tab
+    const sub = Notifications.addNotificationResponseReceivedListener(() => {
+      setActiveTab('intel');
+      setActiveSubView('NONE');
+    });
+
+    return () => {
+      stopClipboardMonitor();
+      if (cleanupTimer) cleanupTimer();
+      sub.remove();
+    };
+  }, [isAuthenticated]);
+
+  const handleClipboardAnalyze = async () => {
+    setClipboardAnalyzing(true);
+    try {
+      const result = await analyzeWithML(clipboardScamModal.text, 'TEXT');
+      setClipboardScamModal((prev) => ({ ...prev, visible: false }));
+      setLatestScanResult(result);
+      setActiveTab('scan');
+    } catch {
+      Alert.alert('Analysis Failed', 'Could not analyze this content. Please try again.');
+    } finally {
+      setClipboardAnalyzing(false);
     }
   };
 
-  if (authLoading) {
-    return (
-      <View style={[styles.loadingCenter, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primaryLight} />
-        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-          Loading Suraksha Heuristics...
-        </Text>
-      </View>
-    );
-  }
+  // Subview Title map
+  const getSubViewTitle = () => {
+    switch (activeSubView) {
+      case 'VAULT': return { title: 'Evidence Vault', subtitle: 'Saved scam reports & files' };
+      case 'HISTORY': return { title: 'Scan History', subtitle: 'Past security checks' };
+      case 'FAMILY': return { title: 'Family Circle', subtitle: 'Family security members' };
+      case 'ASSISTANT': return { title: 'AI Assistant', subtitle: 'Safety advice & guidance' };
+      case 'HOW_TO_USE': return { title: 'User Guide', subtitle: 'How to use Suraksha AI' };
+      case 'GUIDE_REPLAY': return { title: 'Interactive Tour', subtitle: 'Security features overview' };
+      case 'ALERTS_DETAIL': return { title: 'Security Alert', subtitle: 'Threat details & advice' };
+      case 'AUTO_PROTECTION': return { title: 'Auto Protection', subtitle: 'Automatic scam monitoring' };
+      case 'PERMISSION_ONBOARDING': return { title: 'Setup Protection', subtitle: 'Grant required permissions' };
+      default: return { title: 'Suraksha AI', subtitle: 'Digital Safety' };
+    }
+  };
 
-  // 1. Unauthenticated Gateway
-  if (!isAuthenticated) {
-    return (
-      <MobileFrame>
-        {authView === 'REGISTER' ? (
-          <RegisterScreen onNavigateLogin={() => setAuthView('LOGIN')} />
-        ) : authView === 'PHONE_OTP' ? (
-          <PhoneOTPScreen onNavigateLogin={() => setAuthView('LOGIN')} />
-        ) : authView === 'FORGOT_PASSWORD' ? (
-          <ForgotPasswordScreen onNavigateLogin={() => setAuthView('LOGIN')} />
-        ) : (
-          <LoginScreen
-            onNavigateRegister={() => setAuthView('REGISTER')}
-            onNavigatePhoneOTP={() => setAuthView('PHONE_OTP')}
-            onNavigateForgotPassword={() => setAuthView('FORGOT_PASSWORD')}
-          />
-        )}
-      </MobileFrame>
-    );
-  }
-
-  // 2. First-Time Interactive Guide
-  if (!hasCompletedOnboarding) {
-    return (
-      <MobileFrame>
-        <InteractiveGuideScreen onComplete={completeOnboarding} />
-      </MobileFrame>
-    );
-  }
-
-  // Navigation Handlers
   const handleOpenScanType = (type: ScanType) => {
     setActiveScanType(type);
-    setLatestScanResult(null);
     setActiveSubView('NONE');
+    setLatestScanResult(null);
     setActiveTab('scan');
   };
 
@@ -127,35 +176,62 @@ const MainAppContent: React.FC = () => {
     setActiveTab('sos');
   };
 
-  const handleViewAlertDetails = async (alert: SecurityAlert) => {
-    const res = await analyzeWithSurakshaNLP(alert.summary, alert.sourceType);
-    setLatestScanResult({
-      ...res,
-      scamCategory: alert.category,
-      riskLevel: alert.riskLevel,
-    });
+  const handleViewAlertDetails = (alert: SecurityAlert) => {
+    setActiveSubView('ALERTS_DETAIL');
+  };
+
+  const handleSelectHistoryScan = (scan: AnalysisResult) => {
+    setLatestScanResult(scan);
     setActiveSubView('NONE');
     setActiveTab('scan');
   };
 
-  const handleSelectHistoryScan = (result: AnalysisResult) => {
-    setLatestScanResult(result);
-    setActiveSubView('NONE');
-    setActiveTab('scan');
-  };
+  if (authLoading) {
+    return (
+      <View style={[styles.loadingCenter, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+          Securing session...
+        </Text>
+      </View>
+    );
+  }
+
+  // 1. Auth Flow
+  if (!isAuthenticated) {
+    return (
+      <MobileFrame>
+        {authView === 'LOGIN' ? (
+          <LoginScreen
+            onNavigateRegister={() => setAuthView('REGISTER')}
+            onNavigatePhoneOTP={() => setAuthView('PHONE_OTP')}
+            onNavigateForgotPassword={() => setAuthView('FORGOT_PASSWORD')}
+          />
+        ) : authView === 'REGISTER' ? (
+          <RegisterScreen
+            onNavigateLogin={() => setAuthView('LOGIN')}
+          />
+        ) : authView === 'PHONE_OTP' ? (
+          <PhoneOTPScreen onNavigateLogin={() => setAuthView('LOGIN')} />
+        ) : (
+          <ForgotPasswordScreen onNavigateLogin={() => setAuthView('LOGIN')} />
+        )}
+      </MobileFrame>
+    );
+  }
 
   const subviewInfo = getSubViewTitle();
 
   return (
     <MobileFrame>
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-        <StatusBar style={isDark ? 'light' : 'dark'} />
+      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]} edges={['right', 'left']}>
+        <StatusBar style={isDark ? 'light' : 'dark'} translucent />
 
-        {/* Universal Native Mobile Header */}
+        {/* Global Mobile Top Header */}
         <MobileHeader
-          isSubView={activeSubView !== 'NONE' || (activeTab === 'scan' && !!latestScanResult)}
-          title={latestScanResult && activeTab === 'scan' ? 'Threat Dossier' : subviewInfo.title}
-          subtitle={latestScanResult && activeTab === 'scan' ? 'AI Forensic Analysis' : subviewInfo.subtitle}
+          isSubView={activeSubView !== 'NONE' || (latestScanResult !== null && activeTab === 'scan')}
+          title={latestScanResult && activeTab === 'scan' ? 'Scan Result' : subviewInfo.title}
+          subtitle={latestScanResult && activeTab === 'scan' ? 'Safety Report' : subviewInfo.subtitle}
           onBack={() => {
             if (latestScanResult && activeTab === 'scan') {
               setLatestScanResult(null);
@@ -178,6 +254,72 @@ const MainAppContent: React.FC = () => {
           onOpenLanguage={() => setLangModalOpen(true)}
         />
 
+        {/* Permission Onboarding — shown once after auth */}
+        <Modal visible={showPermOnboarding} animationType="slide" statusBarTranslucent>
+          <PermissionOnboardingScreen onComplete={() => setShowPermOnboarding(false)} />
+        </Modal>
+
+        {/* App Lock PIN Verification Modal */}
+        <AppLockModal
+          visible={isLocked}
+          onUnlocked={() => setIsLocked(false)}
+        />
+
+        {/* App Lock Set New PIN Modal */}
+        <AppLockModal
+          visible={isSettingPinModal}
+          isSettingNewPin
+          onUnlocked={() => setIsSettingPinModal(false)}
+          onCloseSetting={() => setIsSettingPinModal(false)}
+        />
+
+        {/* Clipboard Scam Detection Modal */}
+        <Modal visible={clipboardScamModal.visible} transparent animationType="fade">
+          <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
+            <View style={[styles.scamDetectModal, { backgroundColor: colors.card, borderColor: '#f59e0b' }]}>
+              <View style={styles.scamModalHeader}>
+                <View style={[styles.scamIconBox, { backgroundColor: 'rgba(245,158,11,0.15)' }]}>
+                  <Ionicons name="clipboard-outline" size={22} color="#f59e0b" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[{ color: '#f59e0b', fontSize: 11, fontWeight: '800', letterSpacing: 0.4 }]}>CLIPBOARD ALERT</Text>
+                  <Text style={[{ color: colors.text, fontSize: 14, fontWeight: '800' }]}>Suspicious Text Detected</Text>
+                </View>
+              </View>
+              <Text style={[{ color: colors.textSecondary, fontSize: 12, lineHeight: 17, marginBottom: 8 }]}>
+                Your clipboard contains text with {clipboardScamModal.score}% suspicion score.
+              </Text>
+              {clipboardScamModal.signals.slice(0, 4).map((s, i) => (
+                <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 }}>
+                  <Ionicons name="alert-circle" size={12} color="#f59e0b" />
+                  <Text style={[{ color: colors.textMuted, fontSize: 11 }]}>{s}</Text>
+                </View>
+              ))}
+              <Text style={[{ color: colors.textMuted, fontSize: 11, fontStyle: 'italic', marginTop: 6, marginBottom: 12 }]} numberOfLines={2}>
+                "{clipboardScamModal.text}"
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity
+                  style={[styles.scamModalBtn, { backgroundColor: '#f59e0b', flex: 2 }]}
+                  onPress={handleClipboardAnalyze}
+                  disabled={clipboardAnalyzing}
+                >
+                  <Ionicons name="scan" size={14} color="#fff" />
+                  <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800' }}>
+                    {clipboardAnalyzing ? 'Analyzing...' : 'Analyze Now'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.scamModalBtn, { backgroundColor: colors.surface, flex: 1 }]}
+                  onPress={() => setClipboardScamModal((p) => ({ ...p, visible: false }))}
+                >
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>Ignore</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
         {/* Main Body Router */}
         <View style={styles.mainContent}>
           {activeSubView === 'VAULT' ? (
@@ -195,6 +337,10 @@ const MainAppContent: React.FC = () => {
             <HowToUseScreen onBack={() => setActiveSubView('NONE')} />
           ) : activeSubView === 'GUIDE_REPLAY' ? (
             <InteractiveGuideScreen onComplete={() => setActiveSubView('NONE')} />
+          ) : activeSubView === 'AUTO_PROTECTION' ? (
+            <AutoProtectionScreen onBack={() => setActiveSubView('NONE')} />
+          ) : activeSubView === 'PERMISSION_ONBOARDING' ? (
+            <PermissionOnboardingScreen onComplete={() => setActiveSubView('NONE')} />
           ) : activeTab === 'home' ? (
             <HomeScreen
               onOpenScanType={handleOpenScanType}
@@ -230,6 +376,8 @@ const MainAppContent: React.FC = () => {
               onOpenAssistant={() => setActiveSubView('ASSISTANT')}
               onOpenHowToUse={() => setActiveSubView('HOW_TO_USE')}
               onOpenGuide={() => setActiveSubView('GUIDE_REPLAY')}
+              onOpenAutoProtection={() => setActiveSubView('AUTO_PROTECTION')}
+              onOpenSetPin={() => setIsSettingPinModal(true)}
             />
           ) : null}
         </View>
@@ -267,8 +415,8 @@ const MainAppContent: React.FC = () => {
               <View style={{ gap: 8, marginVertical: SPACING.md }}>
                 {[
                   { code: 'en' as const, label: 'English', desc: 'Default System Language' },
-                  { code: 'hi' as const, label: 'हिंदी (Hindi)', desc: 'राष्ट्रीय साइबर सुरक्षा इंटरफ़ेस' },
-                  { code: 'gu' as const, label: 'ગુજરાતી (Gujarati)', desc: 'સાયબર સુરક્ષા ભાષા' },
+                  { code: 'hi' as const, label: 'हिंदी (Hindi)', desc: 'डिजिटल सुरक्षा साथी' },
+                  { code: 'gu' as const, label: 'ગુજરાતી (Gujarati)', desc: 'ડિજિટલ સુરક્ષા સાથી' },
                 ].map((item) => {
                   const isSelected = language === item.code;
                   return (
@@ -317,13 +465,15 @@ const MainAppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <SecurityProvider>
-          <MainAppContent />
-        </SecurityProvider>
-      </AuthProvider>
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <SecurityProvider>
+            <MainAppContent />
+          </SecurityProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
 
@@ -391,5 +541,33 @@ const styles = StyleSheet.create({
   langOptionDesc: {
     fontSize: 10,
     marginTop: 2,
+  },
+  scamDetectModal: {
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: RADIUS.xl,
+    padding: SPACING.lg,
+    borderWidth: 2,
+  },
+  scamModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: SPACING.sm,
+  },
+  scamIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: RADIUS.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  scamModalBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: RADIUS.md,
   },
 });

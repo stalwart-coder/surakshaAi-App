@@ -1,5 +1,6 @@
 // Client API Service for Suraksha AI Real Backend Communication
 import { AnalysisResult, EvidenceItem, ScanType, SecurityAlert } from '../../types/security';
+import { analyzeWithML } from '../mlNLP';
 
 const API_BASE_URLS = [
   'http://localhost:4000/api',
@@ -53,18 +54,24 @@ async function request(endpoint: string, options: RequestInit = {}) {
 // ==========================================
 
 export async function submitTextScan(text: string, privacyPreference = 'SAVE_HISTORY'): Promise<AnalysisResult> {
-  const data = await request('/scan/text', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, privacyPreference }),
-  });
+  try {
+    const data = await request('/scan/text', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, privacyPreference }),
+    });
 
-  return {
-    ...data.result,
-    id: data.scanId || `scan_${Date.now()}`,
-    type: 'TEXT',
-    inputContent: text,
-  };
+    return {
+      ...data.result,
+      id: data.scanId || `scan_${Date.now()}`,
+      type: 'TEXT',
+      inputContent: text,
+      source: data.result?.source || 'ml_model',
+    };
+  } catch (e) {
+    // If backend server is unreachable or offline, directly run MuRIL ML NLP with heuristic fallback
+    return await analyzeWithML(text, 'TEXT');
+  }
 }
 
 export async function submitLinkScan(url: string, privacyPreference = 'SAVE_HISTORY'): Promise<AnalysisResult> {
@@ -87,33 +94,76 @@ export async function submitImageScan(
   privacyPreference = 'SAVE_HISTORY',
   userEditedText?: string
 ): Promise<AnalysisResult> {
-  const formData = new FormData();
-  if ('uri' in imageBlobOrBase64) {
-    formData.append('image', {
-      uri: imageBlobOrBase64.uri,
-      name: imageBlobOrBase64.name || 'screenshot.png',
-      type: imageBlobOrBase64.type || 'image/png',
-    } as any);
-  } else {
-    formData.append('image', imageBlobOrBase64, 'screenshot.png');
+  try {
+    const formData = new FormData();
+    if ('uri' in imageBlobOrBase64) {
+      formData.append('image', {
+        uri: imageBlobOrBase64.uri,
+        name: imageBlobOrBase64.name || 'screenshot.png',
+        type: imageBlobOrBase64.type || 'image/png',
+      } as any);
+    } else {
+      formData.append('image', imageBlobOrBase64, 'screenshot.png');
+    }
+
+    formData.append('privacyPreference', privacyPreference);
+    if (userEditedText) {
+      formData.append('userEditedText', userEditedText);
+    }
+
+    // Use raw fetch to catch non-2xx responses and surface error messages
+    let data: any = null;
+    for (const base of ['http://localhost:4000/api', 'http://192.168.29.111:4000/api']) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s for OCR
+        const headers: Record<string, string> = { 'x-user-id': 'guest_user' };
+        if (activeAuthToken) headers['Authorization'] = `Bearer ${activeAuthToken}`;
+
+        const res = await fetch(`${base}/scan/image`, {
+          method: 'POST',
+          headers,
+          body: formData,
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+
+        const body = await res.json();
+        if (!res.ok) {
+          // Throw the backend's specific error message (no text found, unsupported format, etc.)
+          throw new Error(body.error || `Image scan failed (${res.status})`);
+        }
+        data = body;
+        break;
+      } catch (innerErr: any) {
+        // Only retry network errors, not backend errors
+        if (innerErr.message && !innerErr.message.includes('fetch') && !innerErr.message.includes('abort')) {
+          throw innerErr; // Backend returned a real error — surface it
+        }
+      }
+    }
+
+    if (!data) throw new Error('Could not reach analysis backend.');
+
+    return {
+      ...data.result,
+      id: data.scanId || `scan_${Date.now()}`,
+      type: 'SCREENSHOT',
+      inputContent: data.result.extractedText || userEditedText || '',
+      source: data.result?.source || 'ml_model',
+    };
+  } catch (e: any) {
+    // If it's a backend-sourced error (OCR failure, no text, etc.), re-throw
+    const msg = (e?.message || '').toLowerCase();
+    if (msg.includes('text') || msg.includes('ocr') || msg.includes('format') || msg.includes('large') || msg.includes('empty')) {
+      throw e;
+    }
+    // True network failure — fall back to ML with user-provided text
+    if (userEditedText && userEditedText.trim()) {
+      return await analyzeWithML(userEditedText, 'SCREENSHOT');
+    }
+    throw new Error('network');
   }
-
-  formData.append('privacyPreference', privacyPreference);
-  if (userEditedText) {
-    formData.append('userEditedText', userEditedText);
-  }
-
-  const data = await request('/scan/image', {
-    method: 'POST',
-    body: formData,
-  });
-
-  return {
-    ...data.result,
-    id: data.scanId || `scan_${Date.now()}`,
-    type: 'SCREENSHOT',
-    inputContent: data.result.extractedText || '',
-  };
 }
 
 export async function submitAudioScan(
@@ -143,12 +193,13 @@ export async function submitAudioScan(
 
   const scanId = initial.scanId;
 
-  // Poll for background worker progress
+  // Poll for background worker progress (max 2 minutes = 40 * 3s)
   let completedResult = null;
+  let failedError: string | null = null;
   let attempts = 0;
 
-  while (!completedResult && attempts < 25) {
-    await new Promise((r) => setTimeout(r, 600));
+  while (!completedResult && !failedError && attempts < 40) {
+    await new Promise((r) => setTimeout(r, 3000)); // 3s between polls (AssemblyAI can take 30-60s)
     attempts++;
 
     try {
@@ -161,11 +212,20 @@ export async function submitAudioScan(
         completedResult = statusData.result;
         break;
       }
+
+      if (statusData.status === 'FAILED') {
+        failedError = statusData.error || 'Audio processing failed.';
+        break;
+      }
     } catch (e) {}
   }
 
+  if (failedError) {
+    throw new Error(failedError); // Surface the actual backend error (STT unavailable, empty transcript, etc.)
+  }
+
   if (!completedResult) {
-    throw new Error('Audio analysis timed out.');
+    throw new Error('timeout');
   }
 
   return {

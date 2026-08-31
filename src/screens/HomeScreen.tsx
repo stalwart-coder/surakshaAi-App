@@ -10,12 +10,12 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSecurity } from '../store/securityStore';
 import { useAuth } from '../store/authStore';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING, TOUCH_TARGET } from '../theme/tokens';
-import { ThreatCardNative } from '../components/native/ThreatCardNative';
 import { ScanType, SecurityAlert } from '../types/security';
 
 interface HomeScreenProps {
@@ -32,15 +32,15 @@ interface HomeScreenProps {
 const RAPID_SCAM_CHECKLIST = [
   'Did the caller create intense urgency (e.g. within 15 minutes)?',
   'Did they demand you stay on the call without talking to family?',
-  'Are they asking for an OTP, UPI PIN, or bank transfer?',
-  'Are they asking you to install AnyDesk or download an APK?',
+  'Are they asking for an OTP, UPI PIN, or bank transfer for "verification"?',
+  'Are they asking you to install AnyDesk, QuickSupport, or an APK?',
 ];
 
-const LIVE_INDIA_THREATS = [
-  { id: '1', state: 'Delhi NCR', text: 'CBI / Mumbai Police Digital Arrest video extortion on Skype', tag: 'EXTORTION', color: '#ef4444' },
-  { id: '2', state: 'Maharashtra', text: 'MSEB Electricity bill disconnection APK malware scam', tag: 'MALWARE', color: '#f97316' },
-  { id: '3', state: 'Karnataka', text: 'Part-time Google Maps review rating Telegram fraud', tag: 'JOB SCAM', color: '#f59e0b' },
-  { id: '4', state: 'Pan-India', text: 'Fake e-Challan payment link with banking trojan', tag: 'PHISHING', color: '#8b5cf6' },
+const SAFETY_TIPS = [
+  'Police and CBI never conduct "Digital Arrest" over WhatsApp or Skype video calls.',
+  'You never need to enter your UPI PIN to receive money on GPay, PhonePe, or Paytm.',
+  'Power discoms never send disconnection SMS with personal 10-digit mobile numbers.',
+  'Never install remote access apps (AnyDesk, TeamViewer) on instructions from unknown callers.',
 ];
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -53,14 +53,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenFamily,
   onOpenAssistant,
 }) => {
+  const insets = useSafeAreaInsets();
   const { t, alerts, protectionActive, toggleProtection, dailyStats } = useSecurity();
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
-  const topAlert = alerts[0];
 
   const [checklistModalOpen, setChecklistModalOpen] = useState(false);
   const [checkedItems, setCheckedItems] = useState<number[]>([]);
-  const [activeThreatIndex, setActiveThreatIndex] = useState(0);
+  const [activeTipIndex, setActiveTipIndex] = useState(0);
 
   const toggleChecklistItem = (index: number) => {
     if (checkedItems.includes(index)) {
@@ -71,82 +71,79 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   const isHighRiskCheck = checkedItems.length >= 2;
+  const recentAlert = alerts.find(a => a.riskLevel === 'HIGH' || a.riskLevel === 'SUSPICIOUS') || alerts[0];
 
   return (
     <ScrollView
-      contentContainerStyle={[styles.container, { backgroundColor: colors.background }]}
+      contentContainerStyle={[
+        styles.container,
+        {
+          backgroundColor: colors.background,
+          paddingBottom: Math.max(insets.bottom, 16) + 95,
+        },
+      ]}
       showsVerticalScrollIndicator={false}
     >
-      {/* 1. Hero Security Radar Command Center */}
+      {/* ── 1. Primary Protection Status Card ── */}
       <View
         style={[
-          styles.heroCard,
+          styles.primaryCard,
           {
-            backgroundColor: isDark ? '#0d1527' : '#ffffff',
+            backgroundColor: isDark ? '#0b1326' : '#ffffff',
             borderColor: protectionActive ? colors.primary : colors.warning,
           },
         ]}
       >
-        {/* Glow ambient background */}
-        <View
-          style={[
-            styles.heroGlow,
-            { backgroundColor: protectionActive ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)' },
-          ]}
-        />
-
-        <View style={styles.heroTopRow}>
-          <View style={styles.radarShieldWrapper}>
+        <View style={styles.primaryTopRow}>
+          <View style={styles.shieldWrapper}>
             <View
               style={[
-                styles.radarOuterPulse,
+                styles.shieldOuterGlow,
                 {
+                  backgroundColor: protectionActive ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
                   borderColor: protectionActive ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)',
-                  backgroundColor: protectionActive ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)',
                 },
               ]}
             >
               <View
                 style={[
-                  styles.radarInnerCircle,
+                  styles.shieldInner,
                   { backgroundColor: protectionActive ? colors.primary : colors.warning },
                 ]}
               >
                 <Ionicons
                   name={protectionActive ? 'shield-checkmark' : 'shield-half'}
-                  size={28}
+                  size={26}
                   color="#ffffff"
                 />
               </View>
             </View>
           </View>
 
-          <View style={styles.heroStatusInfo}>
-            <View style={styles.statusBadgeRow}>
+          <View style={styles.primaryTextCol}>
+            <View style={styles.badgeRow}>
               <View
                 style={[
-                  styles.liveIndicatorDot,
+                  styles.statusDot,
                   { backgroundColor: protectionActive ? '#10b981' : '#f59e0b' },
                 ]}
               />
               <Text
                 style={[
-                  styles.statusBadgeText,
+                  styles.badgeText,
                   { color: protectionActive ? colors.primaryLight : colors.warning },
                 ]}
               >
-                {protectionActive ? 'DEVICE PROTECTED (98%)' : 'SHIELD PAUSED'}
+                {protectionActive ? 'SHIELD ACTIVE' : 'PROTECTION PAUSED'}
               </Text>
             </View>
 
-            <Text style={[styles.heroHeading, { color: colors.text }]}>
-              {protectionActive ? 'Active Cyber Defense' : 'Manual Scanner Mode'}
+            <Text style={[styles.primaryHeading, { color: colors.text }]}>
+              {protectionActive ? 'Your Protection is Active' : 'Protection is Paused'}
             </Text>
 
-            <Text style={[styles.heroSubHeading, { color: colors.textSecondary }]}>
-              {protectionActive
-                ? '4 On-device AI engines analyzing SMS, Links, Calls & UPI'
-                : 'Turn on real-time heuristics to auto-intercept extortion'}
+            <Text style={[styles.primarySubHeading, { color: colors.textSecondary }]}>
+              Suraksha AI is ready to check suspicious messages, links, calls and images.
             </Text>
           </View>
 
@@ -158,324 +155,236 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           />
         </View>
 
-        {/* Live Protection Stats Strip */}
-        <View
-          style={[
-            styles.metricsStrip,
-            {
-              backgroundColor: isDark ? 'rgba(30, 41, 59, 0.6)' : 'rgba(241, 245, 249, 0.8)',
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <View style={styles.metricCol}>
-            <Text style={[styles.metricNumber, { color: colors.text }]}>
-              {dailyStats.messagesAnalyzed}
-            </Text>
-            <Text style={[styles.metricLabel, { color: colors.textMuted }]}>Scans Today</Text>
-          </View>
-
-          <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
-
-          <View style={styles.metricCol}>
-            <Text style={[styles.metricNumber, { color: colors.danger }]}>
-              {dailyStats.threatsBlocked}
-            </Text>
-            <Text style={[styles.metricLabel, { color: colors.dangerText }]}>Threats Blocked</Text>
-          </View>
-
-          <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
-
-          <View style={styles.metricCol}>
-            <Text style={[styles.metricNumber, { color: colors.accentBlue }]}>
-              {dailyStats.linksInspected}
-            </Text>
-            <Text style={[styles.metricLabel, { color: colors.textMuted }]}>URLs Cleaned</Text>
-          </View>
-
-          <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
-
-          <TouchableOpacity
-            onPress={() => onOpenScanType('TEXT')}
-            activeOpacity={0.7}
-            style={[styles.quickScanBtn, { backgroundColor: colors.primary }]}
-          >
-            <Ionicons name="scan" size={14} color="#ffffff" />
-            <Text style={styles.quickScanBtnText}>Scan Now</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* 2. Live India Threat Ticker */}
-      <View
-        style={[
-          styles.tickerCard,
-          {
-            backgroundColor: isDark ? 'rgba(239, 68, 68, 0.08)' : 'rgba(239, 68, 68, 0.05)',
-            borderColor: isDark ? 'rgba(239, 68, 68, 0.25)' : 'rgba(239, 68, 68, 0.15)',
-          },
-        ]}
-      >
-        <View style={styles.tickerHeader}>
-          <View style={styles.tickerBadge}>
-            <View style={styles.blinkingRedDot} />
-            <Text style={styles.tickerBadgeText}>LIVE THREAT RADAR</Text>
-          </View>
-          <Text style={[styles.tickerStateText, { color: colors.textSecondary }]}>
-            {LIVE_INDIA_THREATS[activeThreatIndex].state}
-          </Text>
-        </View>
-
+        {/* Primary Action Button */}
         <TouchableOpacity
-          onPress={() => {
-            setActiveThreatIndex((prev) => (prev + 1) % LIVE_INDIA_THREATS.length);
-          }}
-          activeOpacity={0.8}
-          style={styles.tickerContent}
+          onPress={() => onOpenScanType('TEXT')}
+          activeOpacity={0.85}
+          style={[styles.primaryActionBtn, { backgroundColor: colors.primary }]}
         >
-          <Ionicons name="warning-outline" size={16} color={colors.danger} style={{ marginRight: 6 }} />
-          <Text style={[styles.tickerText, { color: colors.text }]} numberOfLines={1}>
-            {LIVE_INDIA_THREATS[activeThreatIndex].text}
-          </Text>
-          <Ionicons name="arrow-forward-circle-outline" size={16} color={colors.danger} />
+          <Ionicons name="scan" size={18} color="#ffffff" />
+          <Text style={styles.primaryActionBtnText}>Scan Something</Text>
+          <Ionicons name="arrow-forward" size={16} color="#ffffff" style={{ marginLeft: 4 }} />
         </TouchableOpacity>
       </View>
 
-      {/* 3. Emergency SOS 1-Tap Banner */}
+      {/* ── 2. Emergency SOS Banner ── */}
       <TouchableOpacity
         onPress={onOpenSOS}
         activeOpacity={0.85}
-        style={[styles.sosHeroBanner, { backgroundColor: colors.danger }]}
+        style={[styles.sosBanner, { backgroundColor: colors.danger }]}
       >
         <View style={styles.sosBannerLeft}>
-          <View style={styles.sosBannerIcon}>
-            <Ionicons name="warning" size={24} color="#ffffff" />
+          <View style={styles.sosIconBox}>
+            <Ionicons name="warning" size={22} color="#ffffff" />
           </View>
           <View style={{ flex: 1 }}>
             <View style={styles.sosTitleRow}>
-              <Text style={styles.sosTitleMain}>{t.emergencyButton || 'EMERGENCY SOS HUB'}</Text>
-              <View style={styles.sosPauseBadge}>
-                <Text style={styles.sosPauseBadgeText}>1-TAP PAUSE</Text>
+              <Text style={styles.sosTitleMain}>Emergency SOS</Text>
+              <View style={styles.sosPill}>
+                <Text style={styles.sosPillText}>1-TAP HELP</Text>
               </View>
             </View>
             <Text style={styles.sosBannerDesc}>
-              Under extortion call or digital arrest? Tap to freeze accounts & dial 1930
+              Under extortion call or digital arrest? Tap to dial 1930 &amp; get help.
             </Text>
           </View>
         </View>
         <Ionicons name="chevron-forward" size={20} color="#ffffff" />
       </TouchableOpacity>
 
-      {/* 4. Multimodal Scanner Engines Grid */}
-      <View style={styles.sectionTitleRow}>
-        <Text style={[styles.sectionTitleText, { color: colors.textSecondary }]}>
-          AI SCANNER ENGINES
-        </Text>
-        <Text style={[styles.sectionSubtitleText, { color: colors.textMuted }]}>
-          Indian Dialects & Fraud DB
-        </Text>
+      {/* ── 3. AI Scanner Grid ── */}
+      <View style={styles.sectionHeaderRow}>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Check for Scam</Text>
+        <Text style={[styles.sectionSubtitle, { color: colors.textMuted }]}>Instant Analysis</Text>
       </View>
 
-      <View style={styles.scannersGrid}>
-        {/* SMS / WhatsApp Scanner */}
+      <View style={styles.scannerGrid}>
+        {/* Card 1: Message Scan */}
         <TouchableOpacity
           onPress={() => onOpenScanType('TEXT')}
           activeOpacity={0.75}
-          style={[styles.scannerTile, { backgroundColor: colors.card, borderColor: colors.border }]}
+          style={[
+            styles.scannerCard,
+            {
+              backgroundColor: isDark ? '#0f172a' : '#ffffff',
+              borderColor: colors.border,
+            },
+          ]}
         >
-          <View style={[styles.scannerIconBox, { backgroundColor: colors.primaryMuted }]}>
-            <Ionicons name="chatbox-ellipses" size={20} color={colors.primaryLight} />
+          <View style={[styles.scannerIconWrap, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
+            <Ionicons name="chatbubble-ellipses" size={20} color="#10b981" />
           </View>
-          <Text style={[styles.scannerTileTitle, { color: colors.text }]}>SMS & WhatsApp</Text>
-          <Text style={[styles.scannerTileDesc, { color: colors.textMuted }]}>
-            Hinglish scam NLP & OTP urgency cues
+          <Text style={[styles.scannerTitle, { color: colors.text }]}>Message Scan</Text>
+          <Text style={[styles.scannerDesc, { color: colors.textSecondary }]}>
+            Check suspicious SMS or WhatsApp messages
           </Text>
-          <View style={styles.scannerTileArrow}>
-            <Ionicons name="arrow-forward" size={12} color={colors.primaryLight} />
-          </View>
+          <Ionicons name="arrow-forward" size={14} color="#10b981" style={styles.cardArrow} />
         </TouchableOpacity>
 
-        {/* Phishing Link Inspector */}
+        {/* Card 2: Link Check */}
         <TouchableOpacity
           onPress={() => onOpenScanType('LINK')}
           activeOpacity={0.75}
-          style={[styles.scannerTile, { backgroundColor: colors.card, borderColor: colors.border }]}
+          style={[
+            styles.scannerCard,
+            {
+              backgroundColor: isDark ? '#0f172a' : '#ffffff',
+              borderColor: colors.border,
+            },
+          ]}
         >
-          <View style={[styles.scannerIconBox, { backgroundColor: 'rgba(249, 115, 22, 0.15)' }]}>
-            <Ionicons name="link" size={20} color="#f97316" />
+          <View style={[styles.scannerIconWrap, { backgroundColor: 'rgba(56, 189, 248, 0.12)' }]}>
+            <Ionicons name="link" size={20} color="#38bdf8" />
           </View>
-          <Text style={[styles.scannerTileTitle, { color: colors.text }]}>Phishing Links</Text>
-          <Text style={[styles.scannerTileDesc, { color: colors.textMuted }]}>
-            Homograph URL & fake banking portals
+          <Text style={[styles.scannerTitle, { color: colors.text }]}>Link Check</Text>
+          <Text style={[styles.scannerDesc, { color: colors.textSecondary }]}>
+            Find out if a website or link looks dangerous
           </Text>
-          <View style={styles.scannerTileArrow}>
-            <Ionicons name="arrow-forward" size={12} color="#f97316" />
-          </View>
+          <Ionicons name="arrow-forward" size={14} color="#38bdf8" style={styles.cardArrow} />
         </TouchableOpacity>
 
-        {/* Screenshot OCR Extractor */}
+        {/* Card 3: Image Scan */}
         <TouchableOpacity
           onPress={() => onOpenScanType('SCREENSHOT')}
           activeOpacity={0.75}
-          style={[styles.scannerTile, { backgroundColor: colors.card, borderColor: colors.border }]}
+          style={[
+            styles.scannerCard,
+            {
+              backgroundColor: isDark ? '#0f172a' : '#ffffff',
+              borderColor: colors.border,
+            },
+          ]}
         >
-          <View style={[styles.scannerIconBox, { backgroundColor: 'rgba(139, 92, 246, 0.15)' }]}>
-            <Ionicons name="image" size={20} color={colors.accentPurple} />
+          <View style={[styles.scannerIconWrap, { backgroundColor: 'rgba(168, 85, 247, 0.12)' }]}>
+            <Ionicons name="image" size={20} color="#a855f7" />
           </View>
-          <Text style={[styles.scannerTileTitle, { color: colors.text }]}>Screenshot OCR</Text>
-          <Text style={[styles.scannerTileDesc, { color: colors.textMuted }]}>
-            Fake arrest warrants & job offer chats
+          <Text style={[styles.scannerTitle, { color: colors.text }]}>Image Scan</Text>
+          <Text style={[styles.scannerDesc, { color: colors.textSecondary }]}>
+            Check screenshots, notices or suspicious documents
           </Text>
-          <View style={styles.scannerTileArrow}>
-            <Ionicons name="arrow-forward" size={12} color={colors.accentPurple} />
-          </View>
+          <Ionicons name="arrow-forward" size={14} color="#a855f7" style={styles.cardArrow} />
         </TouchableOpacity>
 
-        {/* Call Guard Audio Analyzer */}
+        {/* Card 4: Call Analysis */}
         <TouchableOpacity
           onPress={() => onOpenScanType('CALL_GUARD')}
           activeOpacity={0.75}
-          style={[styles.scannerTile, { backgroundColor: colors.card, borderColor: colors.border }]}
+          style={[
+            styles.scannerCard,
+            {
+              backgroundColor: isDark ? '#0f172a' : '#ffffff',
+              borderColor: colors.border,
+            },
+          ]}
         >
-          <View style={[styles.scannerIconBox, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
-            <Ionicons name="mic" size={20} color={colors.danger} />
+          <View style={[styles.scannerIconWrap, { backgroundColor: 'rgba(244, 63, 94, 0.12)' }]}>
+            <Ionicons name="mic" size={20} color="#f43f5e" />
           </View>
-          <Text style={[styles.scannerTileTitle, { color: colors.text }]}>Call Audio Guard</Text>
-          <Text style={[styles.scannerTileDesc, { color: colors.textMuted }]}>
-            Voice extortion & speech-to-text NLP
+          <Text style={[styles.scannerTitle, { color: colors.text }]}>Call Analysis</Text>
+          <Text style={[styles.scannerDesc, { color: colors.textSecondary }]}>
+            Analyze suspicious call recordings
           </Text>
-          <View style={styles.scannerTileArrow}>
-            <Ionicons name="arrow-forward" size={12} color={colors.danger} />
-          </View>
+          <Ionicons name="arrow-forward" size={14} color="#f43f5e" style={styles.cardArrow} />
         </TouchableOpacity>
       </View>
 
-      {/* 5. Suspicious Call Checklist Widget */}
+      {/* ── 4. Scam Call Check Feature ── */}
       <TouchableOpacity
-        onPress={() => {
-          setCheckedItems([]);
-          setChecklistModalOpen(true);
-        }}
+        onPress={() => setChecklistModalOpen(true)}
         activeOpacity={0.8}
-        style={[styles.checklistCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+        style={[
+          styles.scamCallCard,
+          {
+            backgroundColor: isDark ? '#0f172a' : '#ffffff',
+            borderColor: colors.border,
+          },
+        ]}
       >
-        <View style={styles.checklistLeft}>
-          <View style={[styles.checkIconBox, { backgroundColor: colors.surface }]}>
-            <Ionicons name="shield-half-outline" size={22} color={colors.primaryLight} />
+        <View style={styles.scamCallLeft}>
+          <View style={[styles.scamCallIconBox, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
+            <Ionicons name="shield-checkmark" size={20} color="#10b981" />
           </View>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={[styles.checklistTitle, { color: colors.text }]}>
-                Extortion Call Rapid Diagnostic
-              </Text>
-              <View style={[styles.miniBadge, { backgroundColor: colors.primaryMuted }]}>
-                <Text style={[styles.miniBadgeText, { color: colors.primaryLight }]}>4 Qs</Text>
+              <Text style={[styles.scamCallTitle, { color: colors.text }]}>Scam Call Check</Text>
+              <View style={[styles.pillTag, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
+                <Text style={[styles.pillTagText, { color: '#10b981' }]}>Quick Help</Text>
               </View>
             </View>
-            <Text style={[styles.checklistDesc, { color: colors.textMuted }]}>
-              Instantly identify if an incoming police/courier call is a scam
+            <Text style={[styles.scamCallDesc, { color: colors.textSecondary }]}>
+              Check if a police, CBI, bank or digital arrest call may be a scam.
             </Text>
           </View>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
       </TouchableOpacity>
 
-      {/* 6. Quick Security Hub Strip */}
-      <View style={styles.hubStrip}>
-        {onOpenVault && (
-          <TouchableOpacity
-            onPress={onOpenVault}
-            activeOpacity={0.7}
-            style={[styles.hubTile, { backgroundColor: colors.card, borderColor: colors.border }]}
-          >
-            <Ionicons name="lock-closed" size={18} color={colors.primaryLight} />
-            <Text style={[styles.hubTileText, { color: colors.text }]}>Evidence Vault</Text>
-          </TouchableOpacity>
-        )}
+      {/* ── 5. Quick Tools Hub ── */}
+      <View style={styles.hubRow}>
+        <TouchableOpacity
+          onPress={onOpenVault}
+          style={[styles.hubButton, { backgroundColor: isDark ? '#0f172a' : '#ffffff', borderColor: colors.border }]}
+        >
+          <Ionicons name="lock-closed" size={16} color="#10b981" />
+          <Text style={[styles.hubButtonText, { color: colors.text }]}>Vault</Text>
+        </TouchableOpacity>
 
-        {onOpenFamily && (
-          <TouchableOpacity
-            onPress={onOpenFamily}
-            activeOpacity={0.7}
-            style={[styles.hubTile, { backgroundColor: colors.card, borderColor: colors.border }]}
-          >
-            <Ionicons name="people" size={18} color={colors.accentBlue} />
-            <Text style={[styles.hubTileText, { color: colors.text }]}>Family Circle</Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity
+          onPress={onOpenFamily}
+          style={[styles.hubButton, { backgroundColor: isDark ? '#0f172a' : '#ffffff', borderColor: colors.border }]}
+        >
+          <Ionicons name="people" size={16} color="#38bdf8" />
+          <Text style={[styles.hubButtonText, { color: colors.text }]}>Family</Text>
+        </TouchableOpacity>
 
-        {onOpenAssistant && (
-          <TouchableOpacity
-            onPress={onOpenAssistant}
-            activeOpacity={0.7}
-            style={[styles.hubTile, { backgroundColor: colors.card, borderColor: colors.border }]}
-          >
-            <Ionicons name="sparkles" size={18} color={colors.accentPurple} />
-            <Text style={[styles.hubTileText, { color: colors.text }]}>AI Copilot</Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity
+          onPress={onOpenAssistant}
+          style={[styles.hubButton, { backgroundColor: isDark ? '#0f172a' : '#ffffff', borderColor: colors.border }]}
+        >
+          <Ionicons name="sparkles" size={16} color="#a855f7" />
+          <Text style={[styles.hubButtonText, { color: colors.text }]}>AI Chat</Text>
+        </TouchableOpacity>
 
-        {onOpenHistory && (
-          <TouchableOpacity
-            onPress={onOpenHistory}
-            activeOpacity={0.7}
-            style={[styles.hubTile, { backgroundColor: colors.card, borderColor: colors.border }]}
-          >
-            <Ionicons name="time" size={18} color={colors.accentAmber} />
-            <Text style={[styles.hubTileText, { color: colors.text }]}>Scan History</Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity
+          onPress={onOpenHistory}
+          style={[styles.hubButton, { backgroundColor: isDark ? '#0f172a' : '#ffffff', borderColor: colors.border }]}
+        >
+          <Ionicons name="time" size={16} color="#f59e0b" />
+          <Text style={[styles.hubButtonText, { color: colors.text }]}>History</Text>
+        </TouchableOpacity>
       </View>
 
-      {/* 7. Recent Intercepted Threat */}
-      {topAlert && (
-        <View style={{ marginTop: SPACING.md }}>
-          <View style={styles.sectionTitleRow}>
-            <Text style={[styles.sectionTitleText, { color: colors.textSecondary }]}>
-              RECENT INTERCEPTED THREAT
-            </Text>
-            <Text style={[styles.sectionSubtitleText, { color: colors.danger }]}>
-              {topAlert.category}
-            </Text>
-          </View>
-          <ThreatCardNative alert={topAlert} onViewAnalysis={onViewAlertDetails} />
-        </View>
-      )}
-
-      {/* 8. Daily Cyber Defense Tip */}
+      {/* ── 6. Safety Advice Card ── */}
       <View
         style={[
           styles.tipCard,
           {
-            backgroundColor: isDark ? 'rgba(5, 150, 105, 0.12)' : 'rgba(5, 150, 105, 0.08)',
-            borderColor: isDark ? 'rgba(16, 185, 129, 0.3)' : 'rgba(5, 150, 105, 0.2)',
+            backgroundColor: isDark ? '#0b1326' : '#ffffff',
+            borderColor: colors.border,
           },
         ]}
       >
-        <View style={styles.tipHeader}>
-          <Ionicons name="bulb-outline" size={18} color={colors.primaryLight} style={{ marginRight: 6 }} />
-          <Text style={[styles.tipHeading, { color: colors.primaryLight }]}>
-            {t.safetyTipTitle || 'Cyber Defense Golden Rule'}
-          </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+          <Ionicons name="bulb-outline" size={16} color="#f59e0b" />
+          <Text style={[styles.tipHeading, { color: colors.text }]}>Safety Tip</Text>
         </View>
-        <Text style={[styles.tipText, { color: colors.text }]}>
-          {t.safetyTipText ||
-            'Indian law enforcement agencies NEVER issue arrest warrants, demand video calls, or ask for financial settlements over WhatsApp, Skype, or Telegram.'}
+        <Text style={[styles.tipText, { color: colors.textSecondary }]}>
+          {SAFETY_TIPS[activeTipIndex]}
         </Text>
       </View>
 
-      {/* Diagnostic Checklist Modal */}
-      <Modal visible={checklistModalOpen} transparent animationType="fade">
-        <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
+      {/* ── Scam Call Checklist Modal ── */}
+      <Modal visible={checklistModalOpen} transparent animationType="slide">
+        <View style={[styles.modalOverlay, { backgroundColor: 'rgba(0,0,0,0.75)' }]}>
           <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.modalHeader}>
-              <View style={[styles.modalIconBox, { backgroundColor: colors.surface }]}>
-                <Ionicons name="shield-outline" size={20} color={colors.primaryLight} />
+              <View style={[styles.modalIconBox, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
+                <Ionicons name="warning" size={22} color="#ef4444" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.modalTitle, { color: colors.text }]}>Rapid Scam Checker</Text>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>Scam Call Check</Text>
                 <Text style={[styles.modalSubtitle, { color: colors.textMuted }]}>
-                  Check all that apply to your current call
+                  Select what the caller asked or said:
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setChecklistModalOpen(false)}>
@@ -483,19 +392,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </TouchableOpacity>
             </View>
 
-            <View style={{ gap: SPACING.sm, marginVertical: SPACING.md }}>
-              {RAPID_SCAM_CHECKLIST.map((question, i) => {
-                const isChecked = checkedItems.includes(i);
+            <View style={{ gap: 8, marginVertical: SPACING.md }}>
+              {RAPID_SCAM_CHECKLIST.map((text, idx) => {
+                const checked = checkedItems.includes(idx);
                 return (
                   <TouchableOpacity
-                    key={i}
-                    onPress={() => toggleChecklistItem(i)}
+                    key={idx}
+                    onPress={() => toggleChecklistItem(idx)}
                     activeOpacity={0.7}
                     style={[
                       styles.modalCheckItem,
                       {
-                        backgroundColor: isChecked ? colors.dangerSurface : colors.surface,
-                        borderColor: isChecked ? colors.danger : colors.border,
+                        backgroundColor: checked ? 'rgba(239, 68, 68, 0.1)' : colors.surface,
+                        borderColor: checked ? '#ef4444' : colors.border,
                       },
                     ]}
                   >
@@ -503,51 +412,40 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       style={[
                         styles.checkbox,
                         {
-                          backgroundColor: isChecked ? colors.danger : 'transparent',
-                          borderColor: isChecked ? colors.danger : colors.borderStrong,
+                          borderColor: checked ? '#ef4444' : colors.textMuted,
+                          backgroundColor: checked ? '#ef4444' : 'transparent',
                         },
                       ]}
                     >
-                      {isChecked && <Ionicons name="checkmark" size={12} color="#ffffff" />}
+                      {checked && <Ionicons name="checkmark" size={14} color="#ffffff" />}
                     </View>
-                    <Text style={[styles.checkItemText, { color: colors.text }]}>
-                      {question}
-                    </Text>
+                    <Text style={[styles.checkItemText, { color: colors.text }]}>{text}</Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
 
             {isHighRiskCheck ? (
-              <View style={[styles.dangerAlertBox, { backgroundColor: colors.dangerSurface, borderColor: colors.danger }]}>
-                <Ionicons name="alert-circle" size={20} color={colors.danger} style={{ marginRight: SPACING.xs }} />
+              <View style={[styles.dangerAlertBox, { backgroundColor: 'rgba(239, 68, 68, 0.15)', borderColor: '#ef4444' }]}>
+                <Ionicons name="alert-circle" size={20} color="#ef4444" style={{ marginRight: 8, marginTop: 2 }} />
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.dangerAlertTitle, { color: colors.danger }]}>
-                    🛑 HIGH RISK — EXTORTION DETECTED
-                  </Text>
-                  <Text style={[styles.dangerAlertDesc, { color: colors.dangerText }]}>
-                    Hang up immediately. No legitimate official conducts trials or demands money over phone calls.
+                  <Text style={[styles.dangerAlertTitle, { color: '#ef4444' }]}>HIGH SCAM RISK DETECTED</Text>
+                  <Text style={[styles.dangerAlertDesc, { color: colors.text }]}>
+                    Hang up immediately. Police/CBI never arrest people over video calls or ask for money verification.
                   </Text>
                 </View>
               </View>
-            ) : (
-              <Text style={[styles.checkerHintText, { color: colors.textMuted }]}>
-                Select the signs you are experiencing to verify legitimacy
-              </Text>
-            )}
+            ) : null}
 
             <TouchableOpacity
               onPress={() => {
                 setChecklistModalOpen(false);
                 if (isHighRiskCheck) onOpenSOS();
               }}
-              style={[
-                styles.modalDoneBtn,
-                { backgroundColor: isHighRiskCheck ? colors.danger : colors.primary },
-              ]}
+              style={[styles.modalDoneBtn, { backgroundColor: isHighRiskCheck ? '#ef4444' : colors.primary }]}
             >
               <Text style={styles.modalDoneBtnText}>
-                {isHighRiskCheck ? 'Open Emergency SOS Hub' : 'Close Checker'}
+                {isHighRiskCheck ? 'Open Emergency SOS (1930)' : 'Done'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -561,173 +459,85 @@ const styles = StyleSheet.create({
   container: {
     paddingHorizontal: SPACING.md,
     paddingTop: SPACING.xs,
-    paddingBottom: 90,
   },
-  heroCard: {
+  primaryCard: {
     borderRadius: RADIUS.xl,
     padding: SPACING.md,
     borderWidth: 1.5,
     marginVertical: SPACING.xs,
-    position: 'relative',
-    overflow: 'hidden',
-    elevation: 4,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
   },
-  heroGlow: {
-    position: 'absolute',
-    top: -40,
-    right: -40,
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-  },
-  heroTopRow: {
+  primaryTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     marginBottom: SPACING.md,
   },
-  radarShieldWrapper: {
+  shieldWrapper: {
     marginRight: 12,
   },
-  radarOuterPulse: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    borderWidth: 2,
+  shieldOuterGlow: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 1.5,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  radarInnerCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  shieldInner: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  heroStatusInfo: {
+  primaryTextCol: {
     flex: 1,
     paddingRight: 6,
   },
-  statusBadgeRow: {
+  badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
   },
-  liveIndicatorDot: {
+  statusDot: {
     width: 7,
     height: 7,
     borderRadius: 3.5,
   },
-  statusBadgeText: {
+  badgeText: {
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.5,
   },
-  heroHeading: {
+  primaryHeading: {
     fontSize: 16,
     fontWeight: '800',
     marginTop: 2,
   },
-  heroSubHeading: {
+  primarySubHeading: {
     fontSize: 11,
     marginTop: 2,
     lineHeight: 15,
   },
-  metricsStrip: {
+  primaryActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    paddingVertical: 10,
     borderRadius: RADIUS.lg,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderWidth: 1,
+    gap: 6,
   },
-  metricCol: {
-    alignItems: 'center',
-  },
-  metricNumber: {
-    fontSize: 14,
-    fontWeight: '900',
-  },
-  metricLabel: {
-    fontSize: 9,
-    fontWeight: '600',
-    marginTop: 1,
-  },
-  metricDivider: {
-    width: 1,
-    height: 22,
-  },
-  quickScanBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADIUS.md,
-  },
-  quickScanBtnText: {
+  primaryActionBtnText: {
     color: '#ffffff',
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '800',
   },
-  tickerCard: {
-    borderRadius: RADIUS.lg,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    marginVertical: 4,
-  },
-  tickerHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  tickerBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  blinkingRedDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#ef4444',
-  },
-  tickerBadgeText: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#ef4444',
-    letterSpacing: 0.6,
-  },
-  tickerStateText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  tickerContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  tickerText: {
-    fontSize: 12,
-    fontWeight: '600',
-    flex: 1,
-  },
-  sosHeroBanner: {
+  sosBanner: {
     borderRadius: RADIUS.xl,
     padding: SPACING.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginVertical: 6,
-    elevation: 4,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
   },
   sosBannerLeft: {
     flexDirection: 'row',
@@ -735,9 +545,9 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingRight: SPACING.xs,
   },
-  sosBannerIcon: {
-    width: 42,
-    height: 42,
+  sosIconBox: {
+    width: 40,
+    height: 40,
     borderRadius: RADIUS.lg,
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
     justifyContent: 'center',
@@ -753,19 +563,17 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 14,
     fontWeight: '900',
-    letterSpacing: 0.5,
   },
-  sosPauseBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
-    paddingHorizontal: 5,
+  sosPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+    paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 4,
   },
-  sosPauseBadgeText: {
+  sosPillText: {
     color: '#ffffff',
     fontSize: 8,
     fontWeight: '900',
-    fontFamily: 'monospace',
   },
   sosBannerDesc: {
     color: '#fee2e2',
@@ -773,35 +581,34 @@ const styles = StyleSheet.create({
     marginTop: 2,
     lineHeight: 14,
   },
-  sectionTitleRow: {
+  sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
     marginTop: SPACING.md,
     marginBottom: 6,
   },
-  sectionTitleText: {
-    fontSize: 11,
+  sectionTitle: {
+    fontSize: 13,
     fontWeight: '800',
-    letterSpacing: 0.8,
   },
-  sectionSubtitleText: {
-    fontSize: 10,
+  sectionSubtitle: {
+    fontSize: 11,
     fontWeight: '600',
   },
-  scannersGrid: {
+  scannerGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-  scannerTile: {
+  scannerCard: {
     width: '48.5%',
     borderRadius: RADIUS.lg,
     padding: SPACING.md,
     borderWidth: 1,
     position: 'relative',
   },
-  scannerIconBox: {
+  scannerIconWrap: {
     width: 36,
     height: 36,
     borderRadius: RADIUS.md,
@@ -809,21 +616,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
-  scannerTileTitle: {
+  scannerTitle: {
     fontSize: 13,
     fontWeight: '800',
   },
-  scannerTileDesc: {
+  scannerDesc: {
     fontSize: 10,
-    marginTop: 2,
+    marginTop: 3,
     lineHeight: 13,
   },
-  scannerTileArrow: {
+  cardArrow: {
     position: 'absolute',
     top: 12,
     right: 12,
   },
-  checklistCard: {
+  scamCallCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -832,63 +639,59 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginTop: 8,
   },
-  checklistLeft: {
+  scamCallLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
     gap: 10,
   },
-  checkIconBox: {
+  scamCallIconBox: {
     width: 38,
     height: 38,
     borderRadius: RADIUS.md,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  checklistTitle: {
+  scamCallTitle: {
     fontSize: 13,
     fontWeight: '800',
   },
-  miniBadge: {
-    paddingHorizontal: 5,
+  pillTag: {
+    paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 4,
   },
-  miniBadgeText: {
+  pillTagText: {
     fontSize: 9,
     fontWeight: '800',
   },
-  checklistDesc: {
+  scamCallDesc: {
     fontSize: 11,
     marginTop: 2,
   },
-  hubStrip: {
+  hubRow: {
     flexDirection: 'row',
     gap: 6,
     marginTop: 8,
   },
-  hubTile: {
+  hubButton: {
     flex: 1,
     borderRadius: RADIUS.md,
-    paddingVertical: 10,
+    paddingVertical: 9,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    gap: 4,
+    gap: 3,
   },
-  hubTileText: {
-    fontSize: 9,
+  hubButtonText: {
+    fontSize: 10,
     fontWeight: '700',
   },
   tipCard: {
     borderWidth: 1,
     borderRadius: RADIUS.lg,
     padding: SPACING.md,
-    marginTop: SPACING.md,
-  },
-  tipHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    marginTop: 8,
   },
   tipHeading: {
     fontSize: 12,
@@ -896,8 +699,7 @@ const styles = StyleSheet.create({
   },
   tipText: {
     fontSize: 11,
-    marginTop: 4,
-    lineHeight: 16,
+    lineHeight: 15,
   },
   modalOverlay: {
     flex: 1,
@@ -907,7 +709,7 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     width: '100%',
-    maxWidth: 420,
+    maxWidth: 400,
     borderRadius: RADIUS.xl,
     padding: SPACING.lg,
     borderWidth: 1,
@@ -941,18 +743,18 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
+    width: 18,
+    height: 18,
+    borderRadius: 5,
     borderWidth: 1.5,
     justifyContent: 'center',
     alignItems: 'center',
   },
   checkItemText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     flex: 1,
-    lineHeight: 16,
+    lineHeight: 15,
   },
   dangerAlertBox: {
     flexDirection: 'row',
@@ -965,17 +767,11 @@ const styles = StyleSheet.create({
   dangerAlertTitle: {
     fontSize: 11,
     fontWeight: '900',
-    letterSpacing: 0.4,
   },
   dangerAlertDesc: {
     fontSize: 11,
     marginTop: 2,
     lineHeight: 15,
-  },
-  checkerHintText: {
-    fontSize: 11,
-    textAlign: 'center',
-    marginVertical: 4,
   },
   modalDoneBtn: {
     alignItems: 'center',

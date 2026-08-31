@@ -1,25 +1,32 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SecurityAlert, FamilyContact, UserPreferences, AnalysisResult } from '../types/security';
 import { TRANSLATIONS } from '../constants/translations';
+
+interface DailyStats {
+  messagesAnalyzed: number;
+  threatsBlocked: number;
+  linksInspected: number;
+  evidenceSaved: number;
+  lastResetDate: string; // YYYY-MM-DD
+}
 
 interface SecurityContextType {
   hasCompletedOnboarding: boolean;
   completeOnboarding: () => void;
   protectionActive: boolean;
   toggleProtection: () => void;
-  dailyStats: {
-    messagesAnalyzed: number;
-    threatsBlocked: number;
-    linksInspected: number;
-  };
+  dailyStats: DailyStats;
   incrementScanStats: (isThreat: boolean, isLink?: boolean) => void;
   alerts: SecurityAlert[];
+  addAlert: (alert: SecurityAlert) => void;
   dismissAlert: (id: string) => void;
   markAlertReported: (id: string) => void;
   markAlertSaved: (id: string) => void;
   familyMembers: FamilyContact[];
   toggleFamilyProtection: (id: string) => void;
   addFamilyMember: (member: Omit<FamilyContact, 'id' | 'recentAlertCount' | 'lastActive'>) => void;
+  removeFamilyMember: (id: string) => void;
   preferences: UserPreferences;
   updatePreferences: (updates: Partial<UserPreferences>) => void;
   updatePermission: (key: keyof UserPreferences['permissions'], value: boolean) => void;
@@ -35,234 +42,270 @@ interface SecurityContextType {
   setLatestScanResult: (result: AnalysisResult | null) => void;
 }
 
-// Safe storage helper that works across React Native, Web, and memory
-const storage = {
-  getItem: (key: string): string | null => {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        return localStorage.getItem(key);
-      }
-    } catch (e) {}
-    return null;
-  },
-  setItem: (key: string, value: string) => {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(key, value);
-      }
-    } catch (e) {}
-  },
+// AsyncStorage keys
+const STORAGE_KEYS = {
+  ALERTS: 'suraksha_alerts_v2',
+  FAMILY: 'suraksha_family_v2',
+  PREFS: 'suraksha_prefs_v2',
+  ONBOARDING: 'suraksha_onboarding',
+  PROTECTION: 'suraksha_protection',
+  DAILY_STATS: 'suraksha_daily_stats_v2',
+} as const;
+
+// Get today's date string for daily reset
+function getTodayString(): string {
+  return new Date().toISOString().split('T')[0];
+}
+
+const DEFAULT_DAILY_STATS: DailyStats = {
+  messagesAnalyzed: 0,
+  threatsBlocked: 0,
+  linksInspected: 0,
+  evidenceSaved: 0,
+  lastResetDate: getTodayString(),
 };
 
-const INITIAL_ALERTS: SecurityAlert[] = [
-  {
-    id: 'alert-1',
-    title: 'Digital Arrest Threat Intercepted',
-    category: 'Police Impersonation',
-    riskLevel: 'CRITICAL',
-    summary: 'Caller impersonating Mumbai Police DCP demanded ₹80,000 security deposit over WhatsApp call.',
-    timestamp: '15m ago',
-    sourceType: 'CALL_GUARD',
-    isRead: false,
-    isReported: false,
-    evidenceSaved: true
+const DEFAULT_PREFERENCES: UserPreferences = {
+  theme: 'light',
+  language: 'en',
+  largeText: false,
+  highContrast: false,
+  reducedMotion: false,
+  soundFeedback: true,
+  hapticSimulation: true,
+  smartProtection: true,
+  cloudSync: false,
+  permissions: {
+    messages: false,
+    notifications: false,
+    camera: false,
+    storage: false,
+    microphone: false,
   },
-  {
-    id: 'alert-2',
-    title: 'Hinglish SBI KYC Phishing SMS',
-    category: 'Bank KYC Expiry',
-    riskLevel: 'HIGH',
-    summary: 'Urgent account suspension message requesting link click to update PAN.',
-    timestamp: '2h ago',
-    sourceType: 'TEXT',
-    isRead: false,
-    isReported: true,
-    evidenceSaved: true
-  },
-  {
-    id: 'alert-3',
-    title: 'Suspicious Shortened Link',
-    category: 'URL Phishing',
-    riskLevel: 'HIGH',
-    summary: 'Link bit.ly/3xPowerPay attempting to mimic electricity payment portal.',
-    timestamp: 'Yesterday',
-    sourceType: 'LINK',
-    isRead: true,
-    isReported: false,
-    evidenceSaved: false
-  }
-];
-
-const INITIAL_FAMILY: FamilyContact[] = [
-  {
-    id: 'fam-1',
-    name: 'Papa (Ramesh Kumar)',
-    relation: 'Father',
-    phone: '+91 98200 12345',
-    avatarBg: 'bg-blue-600',
-    protectionEnabled: true,
-    sharingLevel: 'ALERT_ONLY',
-    lastActive: 'Active 10m ago',
-    recentAlertCount: 1
-  },
-  {
-    id: 'fam-2',
-    name: 'Mummy (Sunita Devi)',
-    relation: 'Mother',
-    phone: '+91 98200 67890',
-    avatarBg: 'bg-emerald-600',
-    protectionEnabled: true,
-    sharingLevel: 'CATEGORY_ONLY',
-    lastActive: 'Active 1h ago',
-    recentAlertCount: 0
-  },
-  {
-    id: 'fam-3',
-    name: 'Dadi (Kamla Sharma)',
-    relation: 'Grandmother',
-    phone: '+91 98110 54321',
-    avatarBg: 'bg-purple-600',
-    protectionEnabled: true,
-    sharingLevel: 'FULL_ANALYSIS',
-    lastActive: 'Active 3h ago',
-    recentAlertCount: 2
-  }
-];
+};
 
 const SecurityContext = createContext<SecurityContextType | null>(null);
 
 export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(() => {
-    return storage.getItem('suraksha_onboarding') === 'true';
-  });
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(false);
+  const [protectionActive, setProtectionActive] = useState<boolean>(false);
 
-  const [protectionActive, setProtectionActive] = useState<boolean>(true);
-  const [dailyStats, setDailyStats] = useState({
-    messagesAnalyzed: 14,
-    threatsBlocked: 3,
-    linksInspected: 8
-  });
+  // Real empty stats — will be loaded from AsyncStorage
+  const [dailyStats, setDailyStats] = useState<DailyStats>(DEFAULT_DAILY_STATS);
 
-  const [alerts, setAlerts] = useState<SecurityAlert[]>(() => {
-    const saved = storage.getItem('suraksha_alerts');
-    return saved ? JSON.parse(saved) : INITIAL_ALERTS;
-  });
+  // Real empty alerts — loaded from AsyncStorage (no fake pre-loaded alerts)
+  const [alerts, setAlerts] = useState<SecurityAlert[]>([]);
 
-  const [familyMembers, setFamilyMembers] = useState<FamilyContact[]>(() => {
-    const saved = storage.getItem('suraksha_family');
-    return saved ? JSON.parse(saved) : INITIAL_FAMILY;
-  });
+  // Real empty family list — loaded from AsyncStorage
+  const [familyMembers, setFamilyMembers] = useState<FamilyContact[]>([]);
 
-  const [preferences, setPreferences] = useState<UserPreferences>(() => {
-    const saved = storage.getItem('suraksha_prefs');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {}
-    }
-    return {
-      theme: 'dark',
-      language: 'en',
-      largeText: false,
-      highContrast: false,
-      reducedMotion: false,
-      soundFeedback: true,
-      hapticSimulation: true,
-      smartProtection: true,
-      cloudSync: false,
-      permissions: {
-        messages: true,
-        notifications: true,
-        camera: false,
-        storage: true,
-        microphone: false
-      }
-    };
-  });
-
+  const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
   const [currentSOSScenario, setCurrentSOSScenario] = useState<string | null>(null);
   const [latestScanResult, setLatestScanResult] = useState<AnalysisResult | null>(null);
+  const [isLoaded, setIsLoaded] = useState(false);
 
-  // Sync to safe storage
+  // Load all persisted data on mount
   useEffect(() => {
-    storage.setItem('suraksha_alerts', JSON.stringify(alerts));
-  }, [alerts]);
+    const loadData = async () => {
+      try {
+        const [onboarding, protection, alertsRaw, familyRaw, prefsRaw, statsRaw] =
+          await Promise.all([
+            AsyncStorage.getItem(STORAGE_KEYS.ONBOARDING),
+            AsyncStorage.getItem(STORAGE_KEYS.PROTECTION),
+            AsyncStorage.getItem(STORAGE_KEYS.ALERTS),
+            AsyncStorage.getItem(STORAGE_KEYS.FAMILY),
+            AsyncStorage.getItem(STORAGE_KEYS.PREFS),
+            AsyncStorage.getItem(STORAGE_KEYS.DAILY_STATS),
+          ]);
 
+        if (onboarding === 'true') setHasCompletedOnboarding(true);
+        if (protection === 'true') setProtectionActive(true);
+
+        if (alertsRaw) {
+          try {
+            setAlerts(JSON.parse(alertsRaw));
+          } catch {}
+        }
+
+        if (familyRaw) {
+          try {
+            setFamilyMembers(JSON.parse(familyRaw));
+          } catch {}
+        }
+
+        if (prefsRaw) {
+          try {
+            setPreferences(JSON.parse(prefsRaw));
+          } catch {}
+        }
+
+        if (statsRaw) {
+          try {
+            const parsedStats: DailyStats = JSON.parse(statsRaw);
+            // Reset daily counters if it's a new day
+            const today = getTodayString();
+            if (parsedStats.lastResetDate !== today) {
+              const reset: DailyStats = {
+                ...parsedStats,
+                messagesAnalyzed: 0,
+                linksInspected: 0,
+                lastResetDate: today,
+                // threatsBlocked and evidenceSaved are cumulative (not reset daily)
+              };
+              setDailyStats(reset);
+              await AsyncStorage.setItem(STORAGE_KEYS.DAILY_STATS, JSON.stringify(reset));
+            } else {
+              setDailyStats(parsedStats);
+            }
+          } catch {}
+        }
+      } catch (e) {
+        // Loading failed — keep defaults (all zeros, empty arrays)
+      } finally {
+        setIsLoaded(true);
+      }
+    };
+
+    loadData();
+  }, []);
+
+  // Persist alerts whenever they change (after initial load)
   useEffect(() => {
-    storage.setItem('suraksha_family', JSON.stringify(familyMembers));
-  }, [familyMembers]);
+    if (!isLoaded) return;
+    AsyncStorage.setItem(STORAGE_KEYS.ALERTS, JSON.stringify(alerts)).catch(() => {});
+  }, [alerts, isLoaded]);
 
+  // Persist family whenever it changes
   useEffect(() => {
-    storage.setItem('suraksha_prefs', JSON.stringify(preferences));
-  }, [preferences]);
+    if (!isLoaded) return;
+    AsyncStorage.setItem(STORAGE_KEYS.FAMILY, JSON.stringify(familyMembers)).catch(() => {});
+  }, [familyMembers, isLoaded]);
 
-  const completeOnboarding = () => {
+  // Persist preferences whenever they change
+  useEffect(() => {
+    if (!isLoaded) return;
+    AsyncStorage.setItem(STORAGE_KEYS.PREFS, JSON.stringify(preferences)).catch(() => {});
+  }, [preferences, isLoaded]);
+
+  // Persist stats whenever they change
+  useEffect(() => {
+    if (!isLoaded) return;
+    AsyncStorage.setItem(STORAGE_KEYS.DAILY_STATS, JSON.stringify(dailyStats)).catch(() => {});
+  }, [dailyStats, isLoaded]);
+
+  const completeOnboarding = useCallback(() => {
     setHasCompletedOnboarding(true);
-    storage.setItem('suraksha_onboarding', 'true');
-  };
+    AsyncStorage.setItem(STORAGE_KEYS.ONBOARDING, 'true').catch(() => {});
+  }, []);
 
-  const toggleProtection = () => setProtectionActive((prev) => !prev);
+  const toggleProtection = useCallback(() => {
+    setProtectionActive((prev) => {
+      const next = !prev;
+      AsyncStorage.setItem(STORAGE_KEYS.PROTECTION, next ? 'true' : 'false').catch(() => {});
+      return next;
+    });
+  }, []);
 
-  const incrementScanStats = (isThreat: boolean, isLink: boolean = false) => {
+  /**
+   * Increment real scan counters. Called after every completed analysis.
+   * isThreat: whether ML API returned SUSPICIOUS/HIGH/CRITICAL
+   * isLink: whether the scan was a URL analysis
+   */
+  const incrementScanStats = useCallback((isThreat: boolean, isLink: boolean = false) => {
     setDailyStats((prev) => ({
+      ...prev,
       messagesAnalyzed: prev.messagesAnalyzed + 1,
       threatsBlocked: isThreat ? prev.threatsBlocked + 1 : prev.threatsBlocked,
-      linksInspected: isLink ? prev.linksInspected + 1 : prev.linksInspected
+      linksInspected: isLink ? prev.linksInspected + 1 : prev.linksInspected,
     }));
-  };
+  }, []);
 
-  const dismissAlert = (id: string) => {
+  /**
+   * Add a real detected threat alert (from SMS monitor, notification listener, share intent)
+   * Checks for duplicate alert IDs before adding
+   */
+  const addAlert = useCallback((alert: SecurityAlert) => {
+    setAlerts((prev) => {
+      // Deduplication: don't add if same ID already present
+      if (prev.some((a) => a.id === alert.id)) return prev;
+      // Keep latest 50 alerts max
+      const updated = [alert, ...prev].slice(0, 50);
+      return updated;
+    });
+    // Also increment threat counter
+    setDailyStats((prev) => ({
+      ...prev,
+      threatsBlocked: prev.threatsBlocked + 1,
+    }));
+  }, []);
+
+  const dismissAlert = useCallback((id: string) => {
     setAlerts((prev) => prev.filter((a) => a.id !== id));
-  };
+  }, []);
 
-  const markAlertReported = (id: string) => {
+  const markAlertReported = useCallback((id: string) => {
     setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, isReported: true } : a)));
-  };
+  }, []);
 
-  const markAlertSaved = (id: string) => {
+  const markAlertSaved = useCallback((id: string) => {
     setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, evidenceSaved: true } : a)));
-  };
+    // Increment evidence saved counter
+    setDailyStats((prev) => ({ ...prev, evidenceSaved: prev.evidenceSaved + 1 }));
+  }, []);
 
-  const toggleFamilyProtection = (id: string) => {
+  const toggleFamilyProtection = useCallback((id: string) => {
     setFamilyMembers((prev) =>
       prev.map((f) => (f.id === id ? { ...f, protectionEnabled: !f.protectionEnabled } : f))
     );
-  };
+  }, []);
 
-  const addFamilyMember = (member: Omit<FamilyContact, 'id' | 'recentAlertCount' | 'lastActive'>) => {
-    const newMember: FamilyContact = {
-      ...member,
-      id: `fam-${Date.now()}`,
-      recentAlertCount: 0,
-      lastActive: 'Just joined'
-    };
-    setFamilyMembers((prev) => [newMember, ...prev]);
-  };
+  const addFamilyMember = useCallback(
+    (member: Omit<FamilyContact, 'id' | 'recentAlertCount' | 'lastActive'>) => {
+      const newMember: FamilyContact = {
+        ...member,
+        id: `fam-${Date.now()}`,
+        recentAlertCount: 0,
+        lastActive: 'Just joined',
+      };
+      setFamilyMembers((prev) => [newMember, ...prev]);
+    },
+    []
+  );
 
-  const updatePreferences = (updates: Partial<UserPreferences>) => {
+  const removeFamilyMember = useCallback((id: string) => {
+    setFamilyMembers((prev) => prev.filter((f) => f.id !== id));
+  }, []);
+
+  const updatePreferences = useCallback((updates: Partial<UserPreferences>) => {
     setPreferences((prev) => ({ ...prev, ...updates }));
-  };
+  }, []);
 
-  const updatePermission = (key: keyof UserPreferences['permissions'], value: boolean) => {
-    setPreferences((prev) => ({
-      ...prev,
-      permissions: {
-        ...prev.permissions,
-        [key]: value
-      }
-    }));
-  };
+  const updatePermission = useCallback(
+    (key: keyof UserPreferences['permissions'], value: boolean) => {
+      setPreferences((prev) => ({
+        ...prev,
+        permissions: { ...prev.permissions, [key]: value },
+      }));
+    },
+    []
+  );
 
-  const setLanguage = (lang: 'en' | 'hi' | 'gu') => {
-    updatePreferences({ language: lang });
-  };
+  const setLanguage = useCallback(
+    (lang: 'en' | 'hi' | 'gu') => {
+      updatePreferences({ language: lang });
+    },
+    [updatePreferences]
+  );
 
-  const setTheme = (theme: 'dark' | 'light' | 'system') => {
-    updatePreferences({ theme });
-  };
+  const setTheme = useCallback(
+    (theme: 'dark' | 'light' | 'system') => {
+      updatePreferences({ theme });
+    },
+    [updatePreferences]
+  );
 
-  const triggerSOS = (scenario: string) => setCurrentSOSScenario(scenario);
-  const clearSOS = () => setCurrentSOSScenario(null);
+  const triggerSOS = useCallback((scenario: string) => setCurrentSOSScenario(scenario), []);
+  const clearSOS = useCallback(() => setCurrentSOSScenario(null), []);
 
   const t = TRANSLATIONS[preferences.language] || TRANSLATIONS.en;
 
@@ -276,12 +319,14 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         dailyStats,
         incrementScanStats,
         alerts,
+        addAlert,
         dismissAlert,
         markAlertReported,
         markAlertSaved,
         familyMembers,
         toggleFamilyProtection,
         addFamilyMember,
+        removeFamilyMember,
         preferences,
         updatePreferences,
         updatePermission,
@@ -294,7 +339,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         triggerSOS,
         clearSOS,
         latestScanResult,
-        setLatestScanResult
+        setLatestScanResult,
       }}
     >
       {children}

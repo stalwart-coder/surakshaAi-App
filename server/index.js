@@ -1,3 +1,5 @@
+require('dotenv').config();
+
 const express = require('express');
 const cors = require('cors');
 const multer = require('multer');
@@ -283,7 +285,7 @@ app.post('/api/scan/image', authenticateToken, upload.single('image'), async (re
       storageReference: tempStorage.storageReference,
     });
 
-    const ocrResult = await analyzeScreenshotImage(file.buffer, file.originalname, userEditedText);
+    const ocrResult = await analyzeScreenshotImage(file.buffer, file.originalname, file.mimetype, userEditedText);
 
     const savedResult = db.saveAnalysisResult({
       scanId: scan.id,
@@ -308,6 +310,20 @@ app.post('/api/scan/image', authenticateToken, upload.single('image'), async (re
     });
   } catch (e) {
     console.error('Scan image error', e);
+    // Return user-friendly errors for known OCR failures
+    const code = e.code || '';
+    if (code === 'NO_TEXT_FOUND') {
+      return res.status(422).json({ error: e.message });
+    }
+    if (code === 'UNSUPPORTED_FORMAT') {
+      return res.status(415).json({ error: e.message });
+    }
+    if (code === 'FILE_TOO_LARGE' || code === 'EMPTY_FILE') {
+      return res.status(400).json({ error: e.message });
+    }
+    if (code === 'OCR_INIT_FAILED' || code === 'OCR_FAILED') {
+      return res.status(503).json({ error: e.message });
+    }
     res.status(500).json({ error: 'Failed to process image scan.' });
   }
 });
@@ -347,10 +363,10 @@ app.post('/api/scan/audio', authenticateToken, upload.single('audio'), async (re
         jobQueue.updateJob(scan.id, { status: 'GENERATING_TRANSCRIPT', progress: 50, currentStep: 'Running Multilingual Speech-to-Text transcriber...' });
         await new Promise((r) => setTimeout(r, 600));
 
-        const analysis = await analyzeAudioRecording(file.buffer, file.originalname, userEditedTranscript);
+        const analysis = await analyzeAudioRecording(file.buffer, file.originalname, file.mimetype, userEditedTranscript);
 
         jobQueue.updateJob(scan.id, { status: 'DETECTING_SCAM_PATTERNS', progress: 80, currentStep: 'Running SurakshaNLP extortion & intimidation checks...' });
-        await new Promise((r) => setTimeout(r, 400));
+        await new Promise((r) => setTimeout(r, 300));
 
         // Save Transcript in DB
         db.saveAudioTranscript({
@@ -384,7 +400,9 @@ app.post('/api/scan/audio', authenticateToken, upload.single('audio'), async (re
       } catch (err) {
         console.error('Audio processing worker error', err);
         db.updateScanStatus(scan.id, 'FAILED');
-        jobQueue.updateJob(scan.id, { status: 'FAILED', error: 'Audio processing failed.' });
+        // Pass user-friendly error message if available
+        const userMessage = err.userMessage || err.message || 'Audio processing failed.';
+        jobQueue.updateJob(scan.id, { status: 'FAILED', error: userMessage });
       }
     })();
 
@@ -631,7 +649,188 @@ app.put('/api/user/preferences', authenticateToken, (req, res) => {
   res.json({ success: true, preferences: updated });
 });
 
+// ==========================================
+// 6. PHONE / UPI INTELLIGENCE LOOKUP
+// ==========================================
+
+// Normalize phone number for consistent lookup (remove spaces, dashes, +91)
+function normalizePhone(raw) {
+  const digits = (raw || '').replace(/\D/g, '');
+  // Indian numbers: strip leading 91 if 12 digits
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  return digits;
+}
+
+// Validate UPI ID format: localpart@handle
+function isValidUpiId(upiId) {
+  return /^[a-zA-Z0-9._-]+@[a-zA-Z0-9]+$/.test((upiId || '').trim());
+}
+
+/**
+ * POST /api/lookup/phone
+ * Looks up a phone number in the community reports database.
+ * Returns honest data: found with reports, or not found.
+ * NEVER fabricates risk scores.
+ */
+app.post('/api/lookup/phone', (req, res) => {
+  try {
+    const { number } = req.body;
+    if (!number || number.trim().length < 5) {
+      return res.status(400).json({ error: 'Please provide a valid phone number.' });
+    }
+
+    const normalized = normalizePhone(number);
+    const reports = db.getPhoneReports(normalized);
+
+    if (!reports || reports.length === 0) {
+      return res.json({
+        found: false,
+        number: number.trim(),
+        normalized,
+        message: 'No community reports found for this number.',
+      });
+    }
+
+    // Calculate risk score from report count and categories
+    const reportCount = reports.length;
+    const categories = [...new Set(reports.map((r) => r.category).filter(Boolean))];
+    const highSeverityCategories = ['Digital Arrest', 'Police Impersonation', 'Bank Fraud', 'KYC Scam'];
+    const hasHighSeverity = categories.some((c) =>
+      highSeverityCategories.some((h) => c.toLowerCase().includes(h.toLowerCase()))
+    );
+    // Risk score based on report count (capped at 95%)
+    const riskScore = Math.min(95, 30 + Math.min(reportCount * 8, 45) + (hasHighSeverity ? 20 : 0));
+    const mostCommonCategory = categories[0] || null;
+    const latestReport = reports[0];
+
+    res.json({
+      found: true,
+      number: number.trim(),
+      normalized,
+      riskScore,
+      reportCount,
+      category: mostCommonCategory,
+      carrier: latestReport.carrier || null,
+      region: latestReport.region || null,
+      lastReportedAt: latestReport.createdAt,
+      categories,
+    });
+  } catch (e) {
+    console.error('Phone lookup error', e);
+    res.status(500).json({ error: 'Lookup failed. Please try again.' });
+  }
+});
+
+/**
+ * POST /api/lookup/phone/report
+ * Submit a community report for a phone number.
+ */
+app.post('/api/lookup/phone/report', (req, res) => {
+  try {
+    const { number, category, description, carrier, region, anonymous = true } = req.body;
+    if (!number || !category) {
+      return res.status(400).json({ error: 'Phone number and category are required.' });
+    }
+
+    const normalized = normalizePhone(number);
+    const report = db.addPhoneReport({
+      number: normalized,
+      category: category.trim(),
+      description: (description || '').trim(),
+      carrier: (carrier || '').trim() || null,
+      region: (region || '').trim() || null,
+      reporterIp: req.ip || '127.0.0.1',
+      anonymous: !!anonymous,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Report submitted. Thank you for keeping the community safer.',
+      reportId: report.id,
+    });
+  } catch (e) {
+    console.error('Phone report error', e);
+    res.status(500).json({ error: 'Failed to submit report.' });
+  }
+});
+
+/**
+ * POST /api/lookup/upi
+ * Looks up a UPI ID in the community reports database.
+ */
+app.post('/api/lookup/upi', (req, res) => {
+  try {
+    const { upiId } = req.body;
+    if (!upiId || !isValidUpiId(upiId)) {
+      return res.status(400).json({ error: 'Please provide a valid UPI ID (format: name@bank).' });
+    }
+
+    const normalizedUpi = upiId.trim().toLowerCase();
+    const reports = db.getUpiReports(normalizedUpi);
+
+    if (!reports || reports.length === 0) {
+      return res.json({
+        found: false,
+        upiId: normalizedUpi,
+        message: 'No community reports found for this UPI ID.',
+      });
+    }
+
+    const reportCount = reports.length;
+    const categories = [...new Set(reports.map((r) => r.category).filter(Boolean))];
+    const riskScore = Math.min(95, 30 + Math.min(reportCount * 10, 55));
+
+    res.json({
+      found: true,
+      upiId: normalizedUpi,
+      riskScore,
+      reportCount,
+      category: categories[0] || null,
+      categories,
+      lastReportedAt: reports[0].createdAt,
+    });
+  } catch (e) {
+    console.error('UPI lookup error', e);
+    res.status(500).json({ error: 'Lookup failed. Please try again.' });
+  }
+});
+
+/**
+ * POST /api/lookup/upi/report
+ * Submit a community report for a UPI ID.
+ */
+app.post('/api/lookup/upi/report', (req, res) => {
+  try {
+    const { upiId, category, description, anonymous = true } = req.body;
+    if (!upiId || !category) {
+      return res.status(400).json({ error: 'UPI ID and category are required.' });
+    }
+    if (!isValidUpiId(upiId)) {
+      return res.status(400).json({ error: 'Invalid UPI ID format.' });
+    }
+
+    const report = db.addUpiReport({
+      upiId: upiId.trim().toLowerCase(),
+      category: category.trim(),
+      description: (description || '').trim(),
+      reporterIp: req.ip || '127.0.0.1',
+      anonymous: !!anonymous,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'UPI ID report submitted. Thank you for helping the community.',
+      reportId: report.id,
+    });
+  } catch (e) {
+    console.error('UPI report error', e);
+    res.status(500).json({ error: 'Failed to submit report.' });
+  }
+});
+
 // Start Server
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`🛡️ Suraksha AI Production Backend listening on port ${PORT}`);
 });
+

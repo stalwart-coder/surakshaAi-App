@@ -13,7 +13,11 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.suraksha.ai"
+      "bundleIdentifier": "com.suraksha.ai",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Suraksha AI uses the microphone for Live Call Guard to detect scam speech patterns.",
+        "NSSpeechRecognitionUsageDescription": "Suraksha AI converts speech to text to analyze for scam content."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -27,13 +31,60 @@
         "CAMERA",
         "READ_EXTERNAL_STORAGE",
         "WRITE_EXTERNAL_STORAGE",
-        "RECORD_AUDIO"
+        "RECORD_AUDIO",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MICROPHONE",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE",
+        "SCHEDULE_EXACT_ALARM",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO",
+        "READ_MEDIA_AUDIO"
+      ],
+      "intentFilters": [
+        {
+          "action": "android.intent.action.SEND",
+          "data": [
+            { "mimeType": "audio/*" },
+            { "mimeType": "image/*" },
+            { "mimeType": "text/plain" }
+          ],
+          "category": ["android.intent.category.DEFAULT"]
+        }
       ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
       "bundler": "metro"
     },
-    "plugins": []
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#4f46e5",
+          "androidMode": "default",
+          "androidCollapsedTitle": "Suraksha AI Alert"
+        }
+      ],
+      ["expo-background-fetch"],
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Allow Suraksha AI to use the microphone for Live Call Guard scam detection."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "70c53549-40ac-43da-9764-0f948c299339"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/70c53549-40ac-43da-9764-0f948c299339"
+    }
   }
 }

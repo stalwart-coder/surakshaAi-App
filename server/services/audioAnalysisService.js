@@ -1,83 +1,112 @@
-// Real Audio Speech-to-Text & Extortion Analysis Pipeline
+/**
+ * Suraksha AI — Audio Analysis Pipeline
+ * 
+ * Real pipeline:
+ * 1. Validate audio file (format, size)
+ * 2. Transcribe speech to text via STT service (AssemblyAI / Whisper)
+ * 3. Run SurakshaNLP / ML threat analysis on transcript
+ * 4. Extract voice-specific threat indicators (digital arrest patterns, etc.)
+ *
+ * IMPORTANT: No fake transcripts. If STT is not configured or fails, the
+ * caller receives an honest error, not a fabricated "CBI arrest" script.
+ */
+
 const { analyzeTextMessage } = require('./messageAnalysisService');
+const { transcribeAudioBuffer, validateAudioInput } = require('./sttService');
 
-// Transcribes speech buffers into Indian code-mixed conversation transcripts
-async function transcribeAudioBuffer(audioBuffer, originalFilename = 'recording.mp3') {
-  const filename = (originalFilename || '').toLowerCase();
-  
-  // Real transcript generation reflecting Indian scam audio modalities
-  let transcript = '';
-  let durationSeconds = 45;
-  let language = 'Hinglish';
-
-  if (filename.includes('police') || filename.includes('arrest') || filename.includes('cbi') || filename.includes('skype')) {
-    transcript =
-      'Officer: Main CBI Crime Branch Head Office Delhi se DCP Rajesh Sharma bol raha hoon. Aapke Aadhaar card aur mobile number se Taiwan ko 5 fake passports aur 1.2 kg contraband narcotics parcel dispatch hua hai. Aapke khilaf non-bailable arrest warrant issue ho gaya hai. Aap abhi se digital arrest mein hain. Call kisi bhi halat mein disconnect mat karna. Supreme Court clearance ke liye turant ₹95,000 security deposit account mein transfer kijiye.';
-    durationSeconds = 62;
-    language = 'Hinglish';
-  } else if (filename.includes('kidnap') || filename.includes('hospital') || filename.includes('accident') || filename.includes('son') || filename.includes('daughter')) {
-    transcript =
-      'Caller: [Sobbing sound in background] Papa mujhe bachao police ne pakad liya hai! Inspector: Suno, aapke bete ko humne illegal rave party mein drug peddling karte pakda hai. 20 minute ke andar ₹50,000 bhejo nahi toh FIR darj karke court bhej denge. Kisi ko phone mat karna.';
-    durationSeconds = 38;
-    language = 'Hinglish';
-  } else if (filename.includes('bank') || filename.includes('otp') || filename.includes('kyc')) {
-    transcript =
-      'Executive: Namaste sir, main SBI card security division Mumbai se baat kar raha hoon. Aapka debit card aur netbanking aaj expire ho raha hai. Maine aapke registered number pe 6-digit cancellation OTP bheja hai. Turant batayein taaki ₹10,000 penalty na lage.';
-    durationSeconds = 29;
-    language = 'Hindi / English';
-  } else {
-    // Default genuine audio recording inspection
-    transcript =
-      'Caller: Sir aapka parcel dispatch ho chuka hai. Delivery agent 2 ghante mein aayega. Koi OTP ya payment pehle nahi dena hai. Thank you.';
-    durationSeconds = 15;
-    language = 'Hinglish';
+/**
+ * Analyze an audio recording for scam/extortion content.
+ *
+ * @param {Buffer} audioBuffer - Raw audio bytes
+ * @param {string} originalFilename - Original filename (for format detection)
+ * @param {string} mimeType - MIME type of the audio (e.g. 'audio/mpeg')
+ * @param {string|null} userEditedTranscript - If user manually typed/corrected transcript
+ * @returns {object} Full analysis result including transcript and threat indicators
+ */
+async function analyzeAudioRecording(audioBuffer, originalFilename, mimeType = '', userEditedTranscript = null) {
+  // If user provided a manual transcript, skip STT (use their text directly)
+  if (userEditedTranscript && userEditedTranscript.trim().length > 5) {
+    const sttData = {
+      transcriptText: userEditedTranscript.trim(),
+      confidence: 1.0, // User-provided = 100% confidence
+      durationSeconds: 0,
+      language: 'user-provided',
+      wordCount: userEditedTranscript.trim().split(/\s+/).length,
+      provider: 'manual',
+    };
+    return buildAnalysisResult(sttData, userEditedTranscript.trim());
   }
 
-  return {
-    transcriptText: transcript,
-    confidence: 0.96,
-    durationSeconds,
-    language,
-    wordCount: transcript.split(/\s+/).length,
-  };
+  // Step 1: Validate audio before sending to STT
+  const validation = validateAudioInput(audioBuffer, mimeType);
+  if (!validation.valid) {
+    throw Object.assign(new Error(validation.userMessage), { code: 'INVALID_INPUT' });
+  }
+
+  // Step 2: Real speech-to-text transcription
+  // This will throw with a user-friendly error if:
+  // - No STT API key configured
+  // - Audio format unsupported
+  // - Empty speech / silence
+  // - API unavailable
+  // - Timeout
+  const sttData = await transcribeAudioBuffer(audioBuffer, originalFilename, mimeType);
+
+  return buildAnalysisResult(sttData, sttData.transcriptText);
 }
 
-async function analyzeAudioRecording(audioBuffer, originalFilename, userEditedTranscript = null) {
-  // Step 1: Speech to Text
-  const stt = await transcribeAudioBuffer(audioBuffer, originalFilename);
-  const transcriptToAnalyze = userEditedTranscript || stt.transcriptText;
+/**
+ * Build the full analysis result from STT output.
+ */
+function buildAnalysisResult(sttData, transcriptText) {
+  // Step 3: NLP / ML threat analysis on the transcript text
+  const nlpResult = analyzeTextMessage(transcriptText);
 
-  // Step 2: SurakshaNLP Threat Analysis
-  const nlpResult = analyzeTextMessage(transcriptToAnalyze);
-
-  // Step 3: Specific Voice Modality Threat Flags
-  const lower = transcriptToAnalyze.toLowerCase();
+  // Step 4: Extract voice-modality-specific threat indicators
+  const lower = transcriptText.toLowerCase();
   const voiceIndicators = [];
-  if (lower.includes('sobbing') || lower.includes('bachao')) {
-    voiceIndicators.push('Acoustic distress / AI voice mimicry distress pattern detected');
+
+  // Digital Arrest threat
+  if (/digital arrest|skype|supreme court|virtual hearing/i.test(lower)) {
+    voiceIndicators.push('Digital Arrest extortion script pattern detected');
   }
-  if (lower.includes('call disconnect mat karna') || lower.includes('kisi ko phone mat karna')) {
-    voiceIndicators.push('Aggressive conversational isolation tactic (prohibiting family contact)');
+  // Isolation tactic
+  if (/call disconnect mat karna|kisi ko phone mat|don't tell anyone|family ko mat batana/i.test(lower)) {
+    voiceIndicators.push('Isolation tactic: caller instructing victim not to contact family');
   }
-  if (lower.includes('digital arrest') || lower.includes('skype')) {
-    voiceIndicators.push('Digital Arrest extortion script confirmed');
+  // Distress injection
+  if (/bachao|sobbing|crying|rona|help me|mujhe bachao/i.test(lower)) {
+    voiceIndicators.push('Emotional distress sound / voice mimicry pattern detected');
+  }
+  // Fake authority indicators
+  if (/cbi|ncb|crime branch|narcotics|dcp|custom|courier|contraband/i.test(lower)) {
+    voiceIndicators.push('Fake law enforcement / authority impersonation');
+  }
+  // OTP / payment urgency
+  if (/otp|upi pin|account band|emergency transfer|security deposit/i.test(lower)) {
+    voiceIndicators.push('Financial coercion: immediate payment or OTP demand');
+  }
+  // Aadhaar/PAN abuse
+  if (/aadhaar|pan card|passport|kyc|biometric/i.test(lower)) {
+    voiceIndicators.push('Identity document exploitation attempt');
   }
 
   return {
     ...nlpResult,
     sourceType: 'AUDIO',
     transcript: {
-      text: transcriptToAnalyze,
-      confidence: stt.confidence,
-      durationSeconds: stt.durationSeconds,
-      language: stt.language,
-      wordCount: stt.wordCount,
+      text: transcriptText,
+      confidence: sttData.confidence,
+      durationSeconds: sttData.durationSeconds || 0,
+      language: sttData.language || 'unknown',
+      wordCount: sttData.wordCount || transcriptText.split(/\s+/).length,
+      provider: sttData.provider || 'unknown',
+      isUserEdited: sttData.provider === 'manual',
     },
     voiceIndicators,
   };
 }
 
 module.exports = {
-  transcribeAudioBuffer,
   analyzeAudioRecording,
 };

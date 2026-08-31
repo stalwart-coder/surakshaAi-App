@@ -13,6 +13,8 @@ interface SettingsScreenProps {
   onOpenAssistant: () => void;
   onOpenHowToUse: () => void;
   onOpenGuide: () => void;
+  onOpenAutoProtection?: () => void;
+  onOpenSetPin?: () => void;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
@@ -21,6 +23,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onOpenAssistant,
   onOpenHowToUse,
   onOpenGuide,
+  onOpenAutoProtection,
+  onOpenSetPin,
 }) => {
   const { preferences, updatePreferences, updatePermission, language, setLanguage } = useSecurity();
   const { user, logout, toggleBiometric } = useAuth();
@@ -121,6 +125,22 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>Help Center</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Auto Protection — Real Feature */}
+      <TouchableOpacity
+        onPress={onOpenAutoProtection}
+        style={[styles.autoProtectCard, { backgroundColor: '#1e1b4b', borderColor: '#6366f1' }]}
+        activeOpacity={0.8}
+      >
+        <View style={[styles.autoProtectIcon, { backgroundColor: 'rgba(99,102,241,0.25)' }]}>
+          <Ionicons name="shield-checkmark" size={22} color="#a5b4fc" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: '#e0e7ff' }]}>Automatic Protection</Text>
+          <Text style={[TYPOGRAPHY.caption, { color: '#a5b4fc' }]}>SMS, WhatsApp, Call Guard & Clipboard monitoring</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={16} color="#6366f1" />
+      </TouchableOpacity>
 
       {/* Interactive App Guide Link */}
       <TouchableOpacity
@@ -225,14 +245,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.sectionHeader}>
           <Ionicons name="finger-print-outline" size={16} color={colors.accentPurple} style={{ marginRight: 6 }} />
-          <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary }]}>APP LOCK & PRIVACY</Text>
+          <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary }]}>APP LOCK & BIOMETRICS</Text>
         </View>
 
         <View style={styles.switchRow}>
           <View style={{ flex: 1, paddingRight: SPACING.xs }}>
-            <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: colors.text }]}>Biometric / PIN Locker</Text>
+            <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: colors.text }]}>Fingerprint / Face ID / PIN</Text>
             <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>
-              Require FaceID/Fingerprint to open Evidence Vault
+              Require biometric authentication or PIN to open Suraksha AI
             </Text>
           </View>
           <Switch
@@ -241,43 +261,39 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             trackColor={{ false: colors.borderStrong, true: colors.primary }}
           />
         </View>
+
+        {onOpenSetPin && (
+          <TouchableOpacity
+            onPress={onOpenSetPin}
+            activeOpacity={0.75}
+            style={[styles.pinSetBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Ionicons name="key-outline" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
+            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>Set / Change 4-Digit PIN</Text>
+            <View style={{ flex: 1 }} />
+            <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+          </TouchableOpacity>
+        )}
       </View>
 
-      {/* Progressive Permissions */}
-      <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      {/* Progressive Permissions — now links to Auto Protection screen */}
+      <TouchableOpacity
+        onPress={onOpenAutoProtection}
+        style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+        activeOpacity={0.8}
+      >
         <View style={styles.sectionHeader}>
           <Ionicons name="shield-checkmark" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
           <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary }]}>
-            PROGRESSIVE PERMISSIONS (ON-DEVICE ONLY)
+            AUTOMATIC PROTECTION
           </Text>
+          <View style={{ flex: 1 }} />
+          <Text style={[TYPOGRAPHY.caption, { color: colors.primary }]}>Manage →</Text>
         </View>
-
-        <View style={{ gap: SPACING.sm }}>
-          <View style={styles.switchRow}>
-            <View style={{ flex: 1, paddingRight: SPACING.xs }}>
-              <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: colors.text }]}>Security Notifications</Text>
-              <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>Urgent scam warnings & SOS popups</Text>
-            </View>
-            <Switch
-              value={preferences.permissions.notifications}
-              onValueChange={(val) => updatePermission('notifications', val)}
-              trackColor={{ false: colors.borderStrong, true: colors.primary }}
-            />
-          </View>
-
-          <View style={styles.switchRow}>
-            <View style={{ flex: 1, paddingRight: SPACING.xs }}>
-              <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: colors.text }]}>Clipboard & SMS Scanner</Text>
-              <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>Instant on-device paste analysis</Text>
-            </View>
-            <Switch
-              value={preferences.permissions.messages}
-              onValueChange={(val) => updatePermission('messages', val)}
-              trackColor={{ false: colors.borderStrong, true: colors.primary }}
-            />
-          </View>
-        </View>
-      </View>
+        <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 4 }]}>
+          SMS scanning, WhatsApp protection, Live Call Guard, and clipboard monitoring
+        </Text>
+      </TouchableOpacity>
 
       {/* Data Controls */}
       <TouchableOpacity
@@ -389,6 +405,31 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     paddingVertical: SPACING.md,
     gap: SPACING.xs,
+    marginTop: SPACING.sm,
+  },
+  autoProtectCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: RADIUS.xl,
+    padding: SPACING.md,
+    borderWidth: 1.5,
+    marginVertical: SPACING.xs,
+    gap: SPACING.sm,
+  },
+  autoProtectIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: RADIUS.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pinSetBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
     marginTop: SPACING.sm,
   },
 });

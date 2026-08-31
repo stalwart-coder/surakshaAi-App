@@ -26,7 +26,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       }
     } catch (e) {}
-    return 'dark';
+    return 'light';
   });
 
   const isDark = mode === 'system' ? systemColorScheme !== 'light' : mode === 'dark';

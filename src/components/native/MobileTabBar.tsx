@@ -1,9 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSecurity } from '../../store/securityStore';
 import { useTheme } from '../../theme/ThemeContext';
-import { TYPOGRAPHY } from '../../theme/typography';
 import { RADIUS, SPACING } from '../../theme/tokens';
 
 export type NativeTabType = 'home' | 'scan' | 'sos' | 'intel' | 'hub';
@@ -14,18 +14,26 @@ interface MobileTabBarProps {
 }
 
 export const MobileTabBar: React.FC<MobileTabBarProps> = ({ activeTab, onSelectTab }) => {
+  const insets = useSafeAreaInsets();
   const { alerts, t } = useSecurity();
   const { colors, isDark } = useTheme();
 
   const unreadAlerts = alerts.filter((a) => !a.isRead).length;
 
   return (
-    <View style={[styles.wrapper, { backgroundColor: 'transparent' }]}>
+    <View
+      style={[
+        styles.wrapper,
+        {
+          paddingBottom: Math.max(insets.bottom, 6),
+        },
+      ]}
+    >
       <View
         style={[
           styles.container,
           {
-            backgroundColor: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)',
+            backgroundColor: isDark ? 'rgba(11, 19, 38, 0.96)' : 'rgba(255, 255, 255, 0.98)',
             borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)',
           },
         ]}
@@ -36,68 +44,60 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({ activeTab, onSelectT
           activeOpacity={0.7}
           style={styles.tabItem}
         >
-          <View style={[styles.iconWrapper, activeTab === 'home' && { backgroundColor: colors.primaryMuted }]}>
+          <View style={[styles.iconWrapper, activeTab === 'home' && { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
             <Ionicons
               name={activeTab === 'home' ? 'shield-checkmark' : 'shield-outline'}
               size={20}
-              color={activeTab === 'home' ? colors.primaryLight : colors.textMuted}
+              color={activeTab === 'home' ? '#10b981' : colors.textMuted}
             />
           </View>
           <Text
             style={[
               styles.tabLabel,
               {
-                color: activeTab === 'home' ? colors.primaryLight : colors.textMuted,
-                fontWeight: activeTab === 'home' ? '800' : '500',
+                color: activeTab === 'home' ? '#10b981' : colors.textMuted,
+                fontWeight: activeTab === 'home' ? '800' : '600',
               },
             ]}
           >
-            {t.home || 'Shield'}
+            Home
           </Text>
         </TouchableOpacity>
 
-        {/* Tab 2: Scanner AI */}
+        {/* Tab 2: Scan */}
         <TouchableOpacity
           onPress={() => onSelectTab('scan')}
           activeOpacity={0.7}
           style={styles.tabItem}
         >
-          <View style={[styles.iconWrapper, activeTab === 'scan' && { backgroundColor: colors.primaryMuted }]}>
+          <View style={[styles.iconWrapper, activeTab === 'scan' && { backgroundColor: 'rgba(56, 189, 248, 0.15)' }]}>
             <Ionicons
-              name={activeTab === 'scan' ? 'scan-circle' : 'scan-outline'}
+              name={activeTab === 'scan' ? 'scan' : 'scan-outline'}
               size={20}
-              color={activeTab === 'scan' ? colors.primaryLight : colors.textMuted}
+              color={activeTab === 'scan' ? '#38bdf8' : colors.textMuted}
             />
           </View>
           <Text
             style={[
               styles.tabLabel,
               {
-                color: activeTab === 'scan' ? colors.primaryLight : colors.textMuted,
-                fontWeight: activeTab === 'scan' ? '800' : '500',
+                color: activeTab === 'scan' ? '#38bdf8' : colors.textMuted,
+                fontWeight: activeTab === 'scan' ? '800' : '600',
               },
             ]}
           >
-            {t.scan || 'Scanner'}
+            Scan
           </Text>
         </TouchableOpacity>
 
-        {/* Tab 3: SOS Center Elevated Button */}
+        {/* Tab 3: Center SOS */}
         <TouchableOpacity
           onPress={() => onSelectTab('sos')}
           activeOpacity={0.85}
           style={styles.sosCenterItem}
         >
-          <View style={[styles.sosOuterRing, { borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : 'rgba(239, 68, 68, 0.2)' }]}>
-            <View
-              style={[
-                styles.sosButton,
-                {
-                  backgroundColor: colors.danger,
-                  shadowColor: colors.danger,
-                },
-              ]}
-            >
+          <View style={[styles.sosOuterRing, { borderColor: 'rgba(239, 68, 68, 0.3)' }]}>
+            <View style={[styles.sosButton, { backgroundColor: colors.danger }]}>
               <Ionicons name="warning" size={22} color="#ffffff" />
             </View>
           </View>
@@ -106,17 +106,17 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({ activeTab, onSelectT
           </Text>
         </TouchableOpacity>
 
-        {/* Tab 4: Threat Intel / Alerts */}
+        {/* Tab 4: Alerts */}
         <TouchableOpacity
           onPress={() => onSelectTab('intel')}
           activeOpacity={0.7}
           style={styles.tabItem}
         >
-          <View style={[styles.iconWrapper, activeTab === 'intel' && { backgroundColor: colors.primaryMuted }]}>
+          <View style={[styles.iconWrapper, activeTab === 'intel' && { backgroundColor: 'rgba(168, 85, 247, 0.15)' }]}>
             <Ionicons
-              name={activeTab === 'intel' ? 'radio' : 'radio-outline'}
+              name={activeTab === 'intel' ? 'notifications' : 'notifications-outline'}
               size={20}
-              color={activeTab === 'intel' ? colors.primaryLight : colors.textMuted}
+              color={activeTab === 'intel' ? '#a855f7' : colors.textMuted}
             />
             {unreadAlerts > 0 && (
               <View style={[styles.tabBadge, { backgroundColor: colors.danger }]}>
@@ -128,38 +128,38 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({ activeTab, onSelectT
             style={[
               styles.tabLabel,
               {
-                color: activeTab === 'intel' ? colors.primaryLight : colors.textMuted,
-                fontWeight: activeTab === 'intel' ? '800' : '500',
+                color: activeTab === 'intel' ? '#a855f7' : colors.textMuted,
+                fontWeight: activeTab === 'intel' ? '800' : '600',
               },
             ]}
           >
-            {t.intel || 'Radar'}
+            Alerts
           </Text>
         </TouchableOpacity>
 
-        {/* Tab 5: Hub / Settings */}
+        {/* Tab 5: More / Hub */}
         <TouchableOpacity
           onPress={() => onSelectTab('hub')}
           activeOpacity={0.7}
           style={styles.tabItem}
         >
-          <View style={[styles.iconWrapper, activeTab === 'hub' && { backgroundColor: colors.primaryMuted }]}>
+          <View style={[styles.iconWrapper, activeTab === 'hub' && { backgroundColor: 'rgba(245, 158, 11, 0.15)' }]}>
             <Ionicons
               name={activeTab === 'hub' ? 'grid' : 'grid-outline'}
               size={20}
-              color={activeTab === 'hub' ? colors.primaryLight : colors.textMuted}
+              color={activeTab === 'hub' ? '#f59e0b' : colors.textMuted}
             />
           </View>
           <Text
             style={[
               styles.tabLabel,
               {
-                color: activeTab === 'hub' ? colors.primaryLight : colors.textMuted,
-                fontWeight: activeTab === 'hub' ? '800' : '500',
+                color: activeTab === 'hub' ? '#f59e0b' : colors.textMuted,
+                fontWeight: activeTab === 'hub' ? '800' : '600',
               },
             ]}
           >
-            Hub
+            More
           </Text>
         </TouchableOpacity>
       </View>
@@ -174,32 +174,32 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
     paddingTop: 4,
     zIndex: 99,
+    backgroundColor: 'transparent',
   },
   container: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    height: 64,
+    height: 60,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     paddingHorizontal: 6,
     elevation: 12,
     shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.2,
     shadowRadius: 12,
   },
   tabItem: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
+    paddingVertical: 2,
   },
   iconWrapper: {
     width: 34,
-    height: 28,
+    height: 26,
     borderRadius: RADIUS.md,
     justifyContent: 'center',
     alignItems: 'center',
@@ -208,7 +208,6 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: 10,
     marginTop: 2,
-    letterSpacing: 0.2,
   },
   tabBadge: {
     position: 'absolute',
@@ -230,7 +229,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    top: -14,
+    top: -12,
   },
   sosOuterRing: {
     padding: 3,
@@ -238,8 +237,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   sosButton: {
-    width: 46,
-    height: 46,
+    width: 44,
+    height: 44,
     borderRadius: RADIUS.full,
     justifyContent: 'center',
     alignItems: 'center',
@@ -252,6 +251,6 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '900',
     marginTop: 1,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
   },
 });

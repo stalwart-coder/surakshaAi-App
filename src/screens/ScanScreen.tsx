@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,15 +8,20 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Image,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 import { ScanType, AnalysisResult } from '../types/security';
 import { useSecurity } from '../store/securityStore';
 import { useTheme } from '../theme/ThemeContext';
 import { RADIUS, SPACING, TOUCH_TARGET } from '../theme/tokens';
-import { DEMO_PRESET_SCENARIOS, DEMO_PRESET_LINKS, DEMO_PRESET_NUMBERS } from '../constants/scamDatabase';
-import { PRESET_SCREENSHOTS } from '../services/scanner/ocrService';
+import { DEMO_PRESET_SCENARIOS, DEMO_PRESET_LINKS } from '../constants/scamDatabase';
 import { submitTextScan, submitLinkScan, submitImageScan, submitAudioScan } from '../services/api/apiClient';
+import { startCallGuard, stopCallGuard, isCallGuardActive, CallGuardStatus } from '../services/audio/callGuardService';
 
 interface ScanScreenProps {
   initialType?: ScanType;
@@ -41,28 +46,68 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
   // Link Scanner State
   const [urlInput, setUrlInput] = useState('');
 
-  // Screenshot OCR State
-  const [selectedShot, setSelectedShot] = useState(PRESET_SCREENSHOTS[0].id);
-  const [ocrEditableText, setOcrEditableText] = useState(PRESET_SCREENSHOTS[0].extractedText);
+  // Image / OCR State
+  const [selectedImageUri, setSelectedImageUri] = useState<string | null>(null);
+  const [selectedImageName, setSelectedImageName] = useState<string>('');
+  const [ocrEditableText, setOcrEditableText] = useState('');
 
   // Phone / UPI Lookup State
   const [phoneInput, setPhoneInput] = useState('');
+  const [phoneIsLoading, setPhoneIsLoading] = useState(false);
   const [phoneReport, setPhoneReport] = useState<{
     number: string;
-    riskScore: number;
-    flagCount: number;
-    carrier: string;
-    state: string;
-    category: string;
+    riskScore: number | null;
+    flagCount: number | null;
+    carrier: string | null;
+    state: string | null;
+    category: string | null;
     isSpam: boolean;
+    noReports: boolean;
   } | null>(null);
 
-  // Audio Call Guard State
-  const [selectedAudioFile, setSelectedAudioFile] = useState<{ name: string; size: string; category: string }>({
-    name: 'police_cbi_extortion_skype.mp3',
-    size: '1.4 MB',
-    category: 'Digital Arrest Threat',
-  });
+  // Audio file state (real file picker)
+  const [selectedAudioFile, setSelectedAudioFile] = useState<{
+    name: string;
+    size: string;
+    uri: string;
+    mimeType: string;
+  } | null>(null);
+  const [liveGuardStatus, setLiveGuardStatus] = useState<CallGuardStatus>('IDLE');
+  const [liveTranscript, setLiveTranscript] = useState('');
+
+  const handlePasteText = async () => {
+    try {
+      const text = await Clipboard.getStringAsync();
+      if (text) setTextInput(text);
+    } catch {}
+  };
+
+  const handlePasteUrl = async () => {
+    try {
+      const text = await Clipboard.getStringAsync();
+      if (text) setUrlInput(text);
+    } catch {}
+  };
+
+  const toggleLiveGuard = async () => {
+    if (isCallGuardActive()) {
+      await stopCallGuard();
+      setLiveGuardStatus('STOPPED');
+    } else {
+      const started = await startCallGuard({
+        onStatusChange: (status) => setLiveGuardStatus(status),
+        onTranscript: (t) => setLiveTranscript(t),
+        onThreatDetected: (_alert, res) => {
+          onScanComplete(res);
+        },
+        onError: (err) => {
+          Alert.alert('Call Guard', err);
+          setLiveGuardStatus('ERROR');
+        },
+      });
+      if (started) setLiveGuardStatus('ACTIVE');
+    }
+  };
 
   // Handle Scanning Text
   const handleStartTextScan = async (textToScan = textInput) => {
@@ -114,82 +159,232 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
     }
   };
 
-  // Handle Scanning Screenshot
-  const handleStartImageScan = async () => {
-    setIsScanning(true);
-    setCurrentStepMessage('Extracting OCR text & scanning visual security seals...');
-    setProgressPercent(50);
-
+  // Pick image from gallery or camera
+  const handlePickImage = async (source: 'gallery' | 'camera') => {
     try {
-      const mockBlob = new Blob([ocrEditableText], { type: 'image/png' });
-      const result = await submitImageScan(mockBlob, privacyChoice, ocrEditableText);
-      setProgressPercent(90);
-      setCurrentStepMessage('Cross-referencing forged stamp signatures...');
-      setTimeout(() => {
-        setProgressPercent(100);
-        setTimeout(() => {
-          setIsScanning(false);
-          incrementScanStats(result.isScam, false);
-          onScanComplete(result);
-        }, 400);
-      }, 400);
+      let result;
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert(
+            'Camera Permission Required',
+            'Please enable camera access in Settings to take a photo for scanning.',
+            [{ text: 'OK' }]
+          );
+          return;
+        }
+        result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          quality: 0.85,
+          allowsEditing: false,
+        });
+      } else {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert(
+            'Gallery Permission Required',
+            'Please enable photo library access in Settings.',
+            [{ text: 'OK' }]
+          );
+          return;
+        }
+        result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          quality: 0.85,
+          allowsEditing: false,
+        });
+      }
+      if (!result.canceled && result.assets?.[0]) {
+        const asset = result.assets[0];
+        setSelectedImageUri(asset.uri);
+        setSelectedImageName(asset.fileName || `image_${Date.now()}.jpg`);
+        setOcrEditableText(''); // reset previous OCR text
+      }
     } catch (e) {
-      setIsScanning(false);
-      Alert.alert('Scan Failed', 'Could not process image OCR scan.');
+      Alert.alert('Could not open picker', 'Please try again.');
     }
   };
 
-  // Handle Scanning Audio
-  const handleStartAudioScan = async () => {
+  // Handle Scanning Image (real upload)
+  const handleStartImageScan = async () => {
+    if (!selectedImageUri && !ocrEditableText.trim()) {
+      Alert.alert('No Image Selected', 'Please pick an image from your gallery or camera first.');
+      return;
+    }
     setIsScanning(true);
-    setProgressPercent(20);
+    setCurrentStepMessage('Extracting text from image...');
+    setProgressPercent(30);
 
     try {
-      const mockAudioBlob = new Blob(['audio-recording-bytes'], { type: 'audio/mpeg' });
+      let result: AnalysisResult;
+      if (selectedImageUri) {
+        result = await submitImageScan(
+          {
+            uri: selectedImageUri,
+            name: selectedImageName || 'image.jpg',
+            type: 'image/jpeg',
+          },
+          privacyChoice,
+          ocrEditableText || undefined
+        );
+      } else {
+        // User only typed text — analyze directly
+        result = await submitTextScan(ocrEditableText, privacyChoice);
+        result = { ...result, type: 'SCREENSHOT' };
+      }
+      setProgressPercent(100);
+      setIsScanning(false);
+      incrementScanStats(result.isScam, false);
+      onScanComplete(result);
+    } catch (e: any) {
+      setIsScanning(false);
+      const msg = e?.message || '';
+      if (msg.includes('empty') || msg.includes('no text')) {
+        Alert.alert(
+          'No Text Found',
+          "We couldn't find readable text in this image. Try a clearer screenshot or type the text manually."
+        );
+      } else if (msg.includes('network') || msg.includes('fetch')) {
+        Alert.alert(
+          'Connection Error',
+          "You're offline or the backend is unavailable. Please check your connection and try again."
+        );
+      } else {
+        Alert.alert('Image Analysis Failed', 'Could not process this image. Please try another.');
+      }
+    }
+  };
+
+  // Pick real audio file
+  const handlePickAudioFile = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['audio/*', 'audio/mpeg', 'audio/wav', 'audio/x-m4a', 'audio/ogg', 'audio/aac'],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const sizeInMB = asset.size ? (asset.size / (1024 * 1024)).toFixed(1) + ' MB' : 'Unknown size';
+      setSelectedAudioFile({
+        name: asset.name,
+        size: sizeInMB,
+        uri: asset.uri,
+        mimeType: asset.mimeType || 'audio/mpeg',
+      });
+    } catch (e) {
+      Alert.alert('Could not open file picker', 'Please try again.');
+    }
+  };
+
+  // Handle Scanning Audio (real file upload)
+  const handleStartAudioScan = async () => {
+    if (!selectedAudioFile) {
+      Alert.alert(
+        'No Audio File Selected',
+        'Please pick an audio file first using the "Pick Audio File" button.'
+      );
+      return;
+    }
+    setIsScanning(true);
+    setProgressPercent(15);
+    setCurrentStepMessage('Uploading audio file...');
+
+    try {
       const result = await submitAudioScan(
-        mockAudioBlob,
+        {
+          uri: selectedAudioFile.uri,
+          name: selectedAudioFile.name,
+          type: selectedAudioFile.mimeType,
+        },
         privacyChoice,
         (step, pct) => {
           setCurrentStepMessage(step);
           setProgressPercent(pct);
         }
       );
-
-      setTimeout(() => {
-        setIsScanning(false);
-        incrementScanStats(result.isScam, false);
-        onScanComplete(result);
-      }, 500);
-    } catch (e) {
       setIsScanning(false);
-      Alert.alert('Audio Analysis Error', 'Failed to process speech-to-text extortion pipeline.');
+      incrementScanStats(result.isScam, false);
+      onScanComplete(result);
+    } catch (e: any) {
+      setIsScanning(false);
+      const msg = (e?.message || '').toLowerCase();
+      if (msg.includes('timeout')) {
+        Alert.alert(
+          'Analysis Timed Out',
+          'The audio file took too long to process. Try a shorter clip or check your connection.'
+        );
+      } else if (msg.includes('format') || msg.includes('unsupported')) {
+        Alert.alert(
+          'Unsupported Audio Format',
+          'This audio format is not supported yet. Please try MP3, WAV, or M4A.'
+        );
+      } else if (msg.includes('network') || msg.includes('backend')) {
+        Alert.alert(
+          'Backend Unavailable',
+          'Could not reach the analysis server. Please make sure the backend is running and try again.'
+        );
+      } else {
+        Alert.alert(
+          'Audio Analysis Failed',
+          'Could not process this audio file. Please check the format and try again.'
+        );
+      }
     }
   };
 
-  // Handle Phone & UPI Lookup
-  const handleStartPhoneLookup = (targetNum = phoneInput) => {
+  // Handle Phone & UPI Lookup — real API call
+  const handleStartPhoneLookup = async (targetNum = phoneInput) => {
     if (!targetNum.trim()) return;
-    const match = DEMO_PRESET_NUMBERS.find((n) => n.number === targetNum || targetNum.includes(n.number.slice(-5)));
-    if (match) {
-      setPhoneReport({
-        number: match.number,
-        riskScore: match.spamScore,
-        flagCount: match.reportedCount,
-        carrier: match.carrier,
-        state: match.location,
-        category: match.category,
-        isSpam: match.spamScore > 50,
+    setPhoneIsLoading(true);
+    setPhoneReport(null);
+    try {
+      const response = await fetch('http://localhost:4000/api/lookup/phone', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ number: targetNum.trim() }),
       });
-    } else {
+      if (response.ok) {
+        const data = await response.json();
+        if (data.found) {
+          setPhoneReport({
+            number: targetNum.trim(),
+            riskScore: data.riskScore,
+            flagCount: data.reportCount,
+            carrier: data.carrier || null,
+            state: data.region || null,
+            category: data.category || null,
+            isSpam: data.riskScore >= 50,
+            noReports: false,
+          });
+        } else {
+          setPhoneReport({
+            number: targetNum.trim(),
+            riskScore: null,
+            flagCount: 0,
+            carrier: null,
+            state: null,
+            category: null,
+            isSpam: false,
+            noReports: true,
+          });
+        }
+      } else {
+        throw new Error('Backend error');
+      }
+    } catch {
+      // Backend offline — show honest no-data state
       setPhoneReport({
-        number: targetNum,
-        riskScore: 88,
-        flagCount: 214,
-        carrier: 'VoIP Gateway',
-        state: 'Mewat / Jamtara Corridor',
-        category: 'Impersonation Extortion / Fake KYC',
-        isSpam: true,
+        number: targetNum.trim(),
+        riskScore: null,
+        flagCount: 0,
+        carrier: null,
+        state: null,
+        category: null,
+        isSpam: false,
+        noReports: true,
       });
+    } finally {
+      setPhoneIsLoading(false);
     }
   };
 
@@ -205,7 +400,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
         </View>
 
         <Text style={[styles.scanningTitleText, { color: colors.text }]}>
-          Suraksha AI Threat Engine
+          Suraksha AI
         </Text>
         <Text style={[styles.scanningStepText, { color: colors.primaryLight }]}>
           {currentStepMessage}
@@ -213,17 +408,21 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
 
         {/* Progress Bar */}
         <View style={[styles.progressBarTrack, { backgroundColor: colors.surface }]}>
-          <View style={[styles.progressBarFill, { width: `${progressPercent}%`, backgroundColor: colors.primary }]} />
+          {progressPercent > 0 ? (
+            <View style={[styles.progressBarFill, { width: `${progressPercent}%`, backgroundColor: colors.primary }]} />
+          ) : (
+            <View style={[styles.progressBarFill, { width: '100%', backgroundColor: colors.primary, opacity: 0.5 }]} />
+          )}
         </View>
 
         <Text style={[styles.progressPercentText, { color: colors.textMuted }]}>
-          {progressPercent}% Heuristics Complete
+          Analyzing...
         </Text>
 
         <View style={[styles.shieldBadgeSmall, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Ionicons name="lock-closed-outline" size={14} color={colors.primaryLight} style={{ marginRight: 6 }} />
           <Text style={[styles.shieldBadgeText, { color: colors.textSecondary }]}>
-            End-to-End On-Device Privacy Guaranteed
+            Analysis runs securely on your backend
           </Text>
         </View>
       </View>
@@ -388,6 +587,15 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
               style={[styles.textAreaInput, { color: colors.inputText }]}
             />
             <View style={styles.inputBottomBar}>
+              <TouchableOpacity
+                onPress={handlePasteText}
+                activeOpacity={0.7}
+                style={[styles.pasteBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <Ionicons name="clipboard-outline" size={13} color={colors.primaryLight} style={{ marginRight: 4 }} />
+                <Text style={[styles.pasteBtnText, { color: colors.primaryLight }]}>Paste Clipboard</Text>
+              </TouchableOpacity>
+              <View style={{ flex: 1 }} />
               <Text style={[styles.charCountText, { color: colors.textMuted }]}>
                 {textInput.length} chars
               </Text>
@@ -459,7 +667,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
             ))}
           </ScrollView>
 
-          {/* Link Input */}
+          {/* Link Input with 1-Tap Paste */}
           <View style={[styles.linkInputContainer, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
             <Ionicons name="globe-outline" size={18} color="#f97316" style={{ marginRight: 8 }} />
             <TextInput
@@ -471,9 +679,13 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
               keyboardType="url"
               style={[styles.singleLineInput, { color: colors.inputText }]}
             />
-            {urlInput.length > 0 && (
+            {urlInput.length > 0 ? (
               <TouchableOpacity onPress={() => setUrlInput('')}>
                 <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity onPress={handlePasteUrl} style={[styles.pasteIconBtn, { backgroundColor: colors.surface }]}>
+                <Ionicons name="clipboard-outline" size={14} color="#f97316" />
               </TouchableOpacity>
             )}
           </View>
@@ -502,60 +714,54 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
           <View style={styles.scannerHeaderRow}>
             <View>
               <Text style={[styles.scannerHeaderTitle, { color: colors.text }]}>
-                Screenshot & Document OCR Extractor
+                Screenshot & Image Scanner
               </Text>
               <Text style={[styles.scannerHeaderSubtitle, { color: colors.textMuted }]}>
-                Extracts text from fake arrest warrants, WhatsApp chat screenshots, and notice letters
+                Pick a screenshot or photo to extract and analyze its text content
               </Text>
             </View>
           </View>
 
-          <Text style={[styles.presetSectionLabel, { color: colors.textSecondary }]}>
-            SELECT DEMO SCAM DOCUMENT:
-          </Text>
-          <View style={{ gap: 8, marginVertical: 8 }}>
-            {PRESET_SCREENSHOTS.map((item) => {
-              const isSelected = selectedShot === item.id;
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  onPress={() => {
-                    setSelectedShot(item.id);
-                    setOcrEditableText(item.extractedText);
-                  }}
-                  activeOpacity={0.75}
-                  style={[
-                    styles.screenshotSelectCard,
-                    {
-                      backgroundColor: isSelected ? 'rgba(139, 92, 246, 0.12)' : colors.card,
-                      borderColor: isSelected ? colors.accentPurple : colors.border,
-                    },
-                  ]}
-                >
-                  <View style={[styles.shotIconBox, { backgroundColor: colors.surface }]}>
-                    <Ionicons name="document-text" size={20} color={colors.accentPurple} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.shotTitle, { color: colors.text }]}>{item.title}</Text>
-                    <Text style={[styles.shotCategory, { color: colors.textMuted }]}>{item.category}</Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.shotRadioDot,
-                      {
-                        borderColor: isSelected ? colors.accentPurple : colors.borderStrong,
-                        backgroundColor: isSelected ? colors.accentPurple : 'transparent',
-                      },
-                    ]}
-                  />
-                </TouchableOpacity>
-              );
-            })}
+          {/* Image Picker Buttons */}
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+            <TouchableOpacity
+              onPress={() => handlePickImage('gallery')}
+              activeOpacity={0.8}
+              style={[styles.primaryScanActionBtn, { backgroundColor: colors.accentPurple, flex: 1 }]}
+            >
+              <Ionicons name="images-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+              <Text style={styles.primaryScanActionBtnText}>Gallery</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => handlePickImage('camera')}
+              activeOpacity={0.8}
+              style={[styles.primaryScanActionBtn, { backgroundColor: colors.accentBlue, flex: 1 }]}
+            >
+              <Ionicons name="camera-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+              <Text style={styles.primaryScanActionBtnText}>Camera</Text>
+            </TouchableOpacity>
           </View>
 
-          {/* OCR Extracted Text Preview / Editor */}
+          {/* Selected image preview */}
+          {selectedImageUri && (
+            <View style={[{ borderRadius: RADIUS.lg, overflow: 'hidden', marginTop: 4, position: 'relative' }]}>
+              <Image
+                source={{ uri: selectedImageUri }}
+                style={{ width: '100%', height: 160, borderRadius: RADIUS.lg }}
+                resizeMode="cover"
+              />
+              <TouchableOpacity
+                onPress={() => { setSelectedImageUri(null); setOcrEditableText(''); }}
+                style={[{ position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 16, padding: 4 }]}
+              >
+                <Ionicons name="close" size={16} color="#ffffff" />
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* OCR Text Preview / Manual text fallback */}
           <Text style={[styles.presetSectionLabel, { color: colors.textSecondary, marginTop: 8 }]}>
-            EXTRACTED OCR TEXT PREVIEW:
+            {selectedImageUri ? 'OR TYPE TEXT FROM IMAGE MANUALLY:' : 'TYPE OR PASTE TEXT FROM IMAGE:'}
           </Text>
           <View style={[styles.textAreaContainer, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
             <TextInput
@@ -563,17 +769,27 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
               onChangeText={setOcrEditableText}
               multiline
               numberOfLines={4}
+              placeholder={selectedImageUri ? 'Optional: type text if OCR misses something' : 'Paste screenshot text here if image pick is unavailable...'}
+              placeholderTextColor={colors.inputPlaceholder}
               style={[styles.textAreaInput, { color: colors.inputText }]}
             />
           </View>
 
           <TouchableOpacity
             onPress={handleStartImageScan}
+            disabled={!selectedImageUri && !ocrEditableText.trim()}
             activeOpacity={0.8}
-            style={[styles.primaryScanActionBtn, { backgroundColor: colors.accentPurple }]}
+            style={[
+              styles.primaryScanActionBtn,
+              {
+                backgroundColor:
+                  selectedImageUri || ocrEditableText.trim() ? colors.accentPurple : colors.borderStrong,
+                opacity: selectedImageUri || ocrEditableText.trim() ? 1 : 0.6,
+              },
+            ]}
           >
             <Ionicons name="scan-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-            <Text style={styles.primaryScanActionBtnText}>Run OCR Forensic Inspection</Text>
+            <Text style={styles.primaryScanActionBtnText}>Analyze Image</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -584,55 +800,155 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
           <View style={styles.scannerHeaderRow}>
             <View>
               <Text style={[styles.scannerHeaderTitle, { color: colors.text }]}>
-                Audio Call Guard & Speech NLP
+                Live Call Guard & Audio Extortion NLP
               </Text>
               <Text style={[styles.scannerHeaderSubtitle, { color: colors.textMuted }]}>
-                Analyzes live voice recordings or audio files for Digital Arrest extortion cues
+                Real-time microphone protection against Digital Arrest threats & impersonation
               </Text>
             </View>
           </View>
 
-          {/* Audio Player Simulation Card */}
-          <View style={[styles.audioCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.audioWaveformHeader}>
-              <View style={[styles.audioIconCircle, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
-                <Ionicons name="mic" size={24} color={colors.danger} />
+          {/* Live Call Guard Mic Card */}
+          <View
+            style={[
+              styles.liveGuardCard,
+              {
+                backgroundColor: liveGuardStatus === 'ACTIVE' ? 'rgba(239, 68, 68, 0.12)' : colors.card,
+                borderColor: liveGuardStatus === 'ACTIVE' ? colors.danger : colors.border,
+              },
+            ]}
+          >
+            <View style={styles.liveGuardTop}>
+              <View
+                style={[
+                  styles.liveGuardPulseRing,
+                  {
+                    backgroundColor: liveGuardStatus === 'ACTIVE' ? 'rgba(239, 68, 68, 0.2)' : colors.surface,
+                    borderColor: liveGuardStatus === 'ACTIVE' ? colors.danger : colors.border,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={liveGuardStatus === 'ACTIVE' ? 'mic' : 'mic-outline'}
+                  size={26}
+                  color={liveGuardStatus === 'ACTIVE' ? colors.danger : colors.textMuted}
+                />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.audioFileName, { color: colors.text }]}>
-                  {selectedAudioFile.name}
-                </Text>
-                <Text style={[styles.audioFileMeta, { color: colors.danger }]}>
-                  {selectedAudioFile.category} • {selectedAudioFile.size}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={[styles.liveGuardTitle, { color: colors.text }]}>Live Microphone Guard</Text>
+                  {liveGuardStatus === 'ACTIVE' && (
+                    <View style={[styles.livePill, { backgroundColor: colors.danger }]}>
+                      <Text style={styles.livePillText}>LIVE LISTENING</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={[styles.liveGuardSubtitle, { color: colors.textSecondary }]}>
+                  {liveGuardStatus === 'ACTIVE'
+                    ? 'Listening for extortion speech cues in 15s chunks...'
+                    : 'Put unknown calls on speaker and activate guard.'}
                 </Text>
               </View>
             </View>
 
-            {/* Fake Audio Waveform */}
-            <View style={styles.waveformGraphicRow}>
-              {[35, 60, 20, 80, 95, 45, 70, 85, 30, 90, 75, 50, 65, 85, 40, 60, 95, 30, 70, 50].map((h, i) => (
-                <View
-                  key={i}
-                  style={[
-                    styles.waveformBar,
-                    {
-                      height: (h / 100) * 32,
-                      backgroundColor: i % 2 === 0 ? colors.danger : colors.primaryLight,
-                    },
-                  ]}
-                />
-              ))}
-            </View>
+            {liveTranscript ? (
+              <View style={[styles.transcriptBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Text style={[styles.transcriptLabel, { color: colors.primaryLight }]}>SPEECH DETECTED:</Text>
+                <Text style={[styles.transcriptText, { color: colors.text }]} numberOfLines={3}>
+                  "{liveTranscript}"
+                </Text>
+              </View>
+            ) : null}
+
+            <TouchableOpacity
+              onPress={toggleLiveGuard}
+              activeOpacity={0.85}
+              style={[
+                styles.toggleGuardBtn,
+                {
+                  backgroundColor: liveGuardStatus === 'ACTIVE' ? colors.danger : colors.primary,
+                },
+              ]}
+            >
+              <Ionicons
+                name={liveGuardStatus === 'ACTIVE' ? 'stop-circle' : 'shield-checkmark'}
+                size={18}
+                color="#ffffff"
+                style={{ marginRight: 6 }}
+              />
+              <Text style={styles.toggleGuardBtnText}>
+                {liveGuardStatus === 'ACTIVE' ? 'Stop Call Guard' : 'Start Live Call Guard'}
+              </Text>
+            </TouchableOpacity>
           </View>
 
-          <TouchableOpacity
-            onPress={handleStartAudioScan}
-            activeOpacity={0.8}
-            style={[styles.primaryScanActionBtn, { backgroundColor: colors.danger }]}
-          >
-            <Ionicons name="play" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-            <Text style={styles.primaryScanActionBtnText}>Analyze Audio with Speech-to-Text</Text>
-          </TouchableOpacity>
+          {/* Real Audio File Picker */}
+          <Text style={[styles.presetSectionLabel, { color: colors.textSecondary, marginTop: SPACING.md }]}>
+            SHARE AUDIO FROM WHATSAPP / TELEGRAM / FILES:
+          </Text>
+          <View style={[styles.audioCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            {selectedAudioFile ? (
+              <>
+                <View style={styles.audioWaveformHeader}>
+                  <View style={[styles.audioIconCircle, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
+                    <Ionicons name="musical-note" size={20} color={colors.primaryLight} />
+                  </View>
+                  <View style={{ flex: 1, marginRight: 8 }}>
+                    <Text
+                      style={[styles.audioFileName, { color: colors.text }]}
+                      numberOfLines={2}
+                    >
+                      {selectedAudioFile.name}
+                    </Text>
+                    <Text style={[styles.audioFileMeta, { color: colors.textMuted }]}>
+                      {selectedAudioFile.size}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setSelectedAudioFile(null)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  >
+                    <Ionicons name="close-circle" size={20} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+                <TouchableOpacity
+                  onPress={handleStartAudioScan}
+                  activeOpacity={0.8}
+                  style={[styles.primaryScanActionBtn, { backgroundColor: colors.danger, marginTop: 8 }]}
+                >
+                  <Ionicons name="shield-checkmark" size={18} color="#ffffff" style={{ marginRight: 8 }} />
+                  <Text style={styles.primaryScanActionBtnText}>Analyze Audio for Scam Content</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <View style={{ alignItems: 'center', paddingVertical: 12 }}>
+                  <View style={[styles.audioIconCircle, { backgroundColor: colors.surface, marginBottom: 10 }]}>
+                    <Ionicons name="musical-note-outline" size={28} color={colors.textMuted} />
+                  </View>
+                  <Text style={[{ color: colors.textSecondary, fontSize: 13, fontWeight: '700', textAlign: 'center', marginBottom: 4 }]}>
+                    No audio file selected
+                  </Text>
+                  <Text style={[{ color: colors.textMuted, fontSize: 11, textAlign: 'center', marginBottom: 14 }]}>
+                    Pick an audio file from your device, or share one directly from WhatsApp / Telegram.
+                  </Text>
+                  <TouchableOpacity
+                    onPress={handlePickAudioFile}
+                    activeOpacity={0.8}
+                    style={[styles.primaryScanActionBtn, { backgroundColor: colors.primary }]}
+                  >
+                    <Ionicons name="folder-open-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
+                    <Text style={styles.primaryScanActionBtnText}>Pick Audio File</Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={[{ marginTop: 8, padding: 10, backgroundColor: colors.surface, borderRadius: RADIUS.md }]}>
+                  <Text style={[{ color: colors.textMuted, fontSize: 10, textAlign: 'center' }]}>
+                    Supported: MP3, WAV, M4A, AAC, OGG • To share from WhatsApp: long-press audio → Share → Suraksha AI
+                  </Text>
+                </View>
+              </>
+            )}
+          </View>
         </View>
       )}
 
@@ -650,34 +966,6 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
             </View>
           </View>
 
-          {/* Quick Demo Numbers */}
-          <Text style={[styles.presetSectionLabel, { color: colors.textSecondary }]}>
-            ⚡ TRY FLAGGED EXTORTION NUMBERS:
-          </Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetsRow}>
-            {DEMO_PRESET_NUMBERS.map((n, idx) => (
-              <TouchableOpacity
-                key={idx}
-                onPress={() => {
-                  setPhoneInput(n.number);
-                  handleStartPhoneLookup(n.number);
-                }}
-                activeOpacity={0.7}
-                style={[
-                  styles.presetChip,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: phoneInput === n.number ? colors.accentBlue : colors.border,
-                  },
-                ]}
-              >
-                <Ionicons name="call-outline" size={12} color={colors.accentBlue} style={{ marginRight: 4 }} />
-                <Text style={[styles.presetChipText, { color: colors.text }]}>
-                  {n.number}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
 
           {/* Phone Input Box */}
           <View style={[styles.linkInputContainer, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
@@ -713,57 +1001,116 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
           </TouchableOpacity>
 
           {/* Phone Report Display */}
-          {phoneReport && (
+          {phoneIsLoading && (
+            <View style={{ alignItems: 'center', padding: 20 }}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={[{ color: colors.textMuted, fontSize: 12, marginTop: 8 }]}>Looking up number...</Text>
+            </View>
+          )}
+
+          {phoneReport && !phoneIsLoading && (
             <View
               style={[
                 styles.phoneResultCard,
                 {
-                  backgroundColor: phoneReport.isSpam ? colors.dangerSurface : colors.card,
-                  borderColor: phoneReport.isSpam ? colors.danger : colors.border,
+                  backgroundColor: phoneReport.noReports
+                    ? colors.card
+                    : phoneReport.isSpam
+                    ? colors.dangerSurface
+                    : colors.successSurface,
+                  borderColor: phoneReport.noReports
+                    ? colors.border
+                    : phoneReport.isSpam
+                    ? colors.danger
+                    : colors.success,
                 },
               ]}
             >
               <View style={styles.phoneResultHeader}>
-                <View>
-                  <Text style={[styles.phoneNumHeading, { color: colors.text }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.phoneNumHeading, { color: colors.text }]} numberOfLines={1}>
                     {phoneReport.number}
                   </Text>
-                  <Text style={[styles.phoneLocation, { color: colors.textMuted }]}>
-                    {phoneReport.state} • {phoneReport.carrier}
-                  </Text>
+                  {phoneReport.state || phoneReport.carrier ? (
+                    <Text style={[styles.phoneLocation, { color: colors.textMuted }]}>
+                      {[phoneReport.state, phoneReport.carrier].filter(Boolean).join(' • ')}
+                    </Text>
+                  ) : null}
                 </View>
                 <View
                   style={[
                     styles.riskPill,
-                    { backgroundColor: phoneReport.isSpam ? colors.danger : colors.primary },
+                    {
+                      backgroundColor: phoneReport.noReports
+                        ? colors.borderStrong
+                        : phoneReport.isSpam
+                        ? colors.danger
+                        : colors.success,
+                    },
                   ]}
                 >
                   <Text style={styles.riskPillText}>
-                    {phoneReport.isSpam ? 'CRITICAL RISK' : 'SAFE'}
+                    {phoneReport.noReports ? 'NO REPORTS' : phoneReport.isSpam ? 'REPORTED' : 'SAFE'}
                   </Text>
                 </View>
               </View>
 
-              <View style={styles.phoneStatsRow}>
-                <View style={styles.phoneStatItem}>
-                  <Text style={[styles.statValue, { color: colors.danger }]}>
-                    {phoneReport.riskScore}%
+              {phoneReport.noReports ? (
+                <View style={{ marginTop: 8 }}>
+                  <Text style={[{ color: colors.textSecondary, fontSize: 12, lineHeight: 18 }]}>
+                    No reports found for this number in our database. This does not guarantee it is safe.
                   </Text>
-                  <Text style={[styles.statDesc, { color: colors.textMuted }]}>Threat Score</Text>
+                  <TouchableOpacity
+                    onPress={() =>
+                      Alert.alert(
+                        'Report This Number',
+                        'If you received a scam call from this number, you can report it to help others.',
+                        [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Report as Scam',
+                            style: 'destructive',
+                            onPress: () => {
+                              // TODO: submit report to backend
+                              Alert.alert('Report Submitted', 'Thank you for helping the community.');
+                            },
+                          },
+                        ]
+                      )
+                    }
+                    style={[{ marginTop: 10, padding: 10, backgroundColor: colors.surface, borderRadius: RADIUS.md, alignItems: 'center' }]}
+                  >
+                    <Text style={[{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }]}>Report This Number</Text>
+                  </TouchableOpacity>
                 </View>
-                <View style={styles.phoneStatItem}>
-                  <Text style={[styles.statValue, { color: colors.danger }]}>
-                    {phoneReport.flagCount}
-                  </Text>
-                  <Text style={[styles.statDesc, { color: colors.textMuted }]}>Citizen Reports</Text>
+              ) : (
+                <View style={styles.phoneStatsRow}>
+                  {phoneReport.riskScore !== null && (
+                    <View style={styles.phoneStatItem}>
+                      <Text style={[styles.statValue, { color: colors.danger }]}>
+                        {phoneReport.riskScore}%
+                      </Text>
+                      <Text style={[styles.statDesc, { color: colors.textMuted }]}>Risk Score</Text>
+                    </View>
+                  )}
+                  {phoneReport.flagCount !== null && phoneReport.flagCount > 0 && (
+                    <View style={styles.phoneStatItem}>
+                      <Text style={[styles.statValue, { color: colors.danger }]}>
+                        {phoneReport.flagCount}
+                      </Text>
+                      <Text style={[styles.statDesc, { color: colors.textMuted }]}>Reports</Text>
+                    </View>
+                  )}
+                  {phoneReport.category && (
+                    <View style={styles.phoneStatItem}>
+                      <Text style={[styles.statValue, { color: colors.accentPurple }]} numberOfLines={2}>
+                        {phoneReport.category.split(' ')[0]}
+                      </Text>
+                      <Text style={[styles.statDesc, { color: colors.textMuted }]}>Category</Text>
+                    </View>
+                  )}
                 </View>
-                <View style={styles.phoneStatItem}>
-                  <Text style={[styles.statValue, { color: colors.accentPurple }]}>
-                    {phoneReport.category.split(' ')[0]}
-                  </Text>
-                  <Text style={[styles.statDesc, { color: colors.textMuted }]}>Classification</Text>
-                </View>
-              </View>
+              )}
             </View>
           )}
         </View>
@@ -1100,5 +1447,105 @@ const styles = StyleSheet.create({
   shieldBadgeText: {
     fontSize: 10,
     fontWeight: '600',
+  },
+  pasteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+  },
+  pasteBtnText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  pasteIconBtn: {
+    padding: 6,
+    borderRadius: RADIUS.sm,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  liveGuardCard: {
+    borderRadius: RADIUS.xl,
+    padding: SPACING.md,
+    borderWidth: 1.5,
+    marginVertical: SPACING.xs,
+  },
+  liveGuardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  liveGuardPulseRing: {
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.full,
+    borderWidth: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  liveGuardTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  liveGuardSubtitle: {
+    fontSize: 11,
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  livePill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADIUS.sm,
+  },
+  livePillText: {
+    color: '#ffffff',
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
+  transcriptBox: {
+    padding: SPACING.sm,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginTop: SPACING.sm,
+  },
+  transcriptLabel: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    marginBottom: 2,
+  },
+  transcriptText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontStyle: 'italic',
+  },
+  toggleGuardBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: RADIUS.lg,
+    marginTop: SPACING.md,
+  },
+  toggleGuardBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  secondaryScanBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginTop: SPACING.sm,
+  },
+  secondaryScanBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

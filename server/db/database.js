@@ -22,6 +22,8 @@ const initialSchema = {
   assistant_chats: [],
   user_preferences: [],
   audit_logs: [],
+  phone_reports: [],
+  upi_reports: [],
 };
 
 class Database {
@@ -335,6 +337,55 @@ class Database {
     this.data.audit_logs.push(log);
     this.save();
     return log;
+  }
+  // --- Phone Number Community Reports ---
+  addPhoneReport({ number, category, description = '', carrier = null, region = null, reporterIp = '127.0.0.1', anonymous = true }) {
+    if (!this.data.phone_reports) this.data.phone_reports = [];
+    const report = {
+      id: `ph_${crypto.randomBytes(8).toString('hex')}`,
+      number, // normalized 10-digit
+      category,
+      description,
+      carrier,
+      region,
+      reporterIp: anonymous ? 'ANONYMOUS' : reporterIp,
+      anonymous,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.phone_reports.push(report);
+    this.save();
+    return report;
+  }
+
+  getPhoneReports(normalizedNumber) {
+    if (!this.data.phone_reports) return [];
+    return this.data.phone_reports
+      .filter((r) => r.number === normalizedNumber)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  // --- UPI ID Community Reports ---
+  addUpiReport({ upiId, category, description = '', reporterIp = '127.0.0.1', anonymous = true }) {
+    if (!this.data.upi_reports) this.data.upi_reports = [];
+    const report = {
+      id: `upi_${crypto.randomBytes(8).toString('hex')}`,
+      upiId, // normalized lowercase
+      category,
+      description,
+      reporterIp: anonymous ? 'ANONYMOUS' : reporterIp,
+      anonymous,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.upi_reports.push(report);
+    this.save();
+    return report;
+  }
+
+  getUpiReports(normalizedUpiId) {
+    if (!this.data.upi_reports) return [];
+    return this.data.upi_reports
+      .filter((r) => r.upiId === normalizedUpiId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 }
 
