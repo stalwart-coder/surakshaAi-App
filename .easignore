@@ -1,0 +1,10 @@
+node_modules
+.git
+.expo
+dist
+suraksha-ai.apk
+suraksha_expo_qr.png
+docs
+android/app/build
+android/.gradle
+android/build
