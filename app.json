@@ -1,6 +1,7 @@
 {
   "expo": {
     "name": "Suraksha AI",
+    "owner": "bipin-pals-team",
     "slug": "suraksha-ai",
     "version": "1.0.0",
     "scheme": "suraksha",
