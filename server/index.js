@@ -555,7 +555,7 @@ app.get('/api/evidence/:id/download', authenticateToken, (req, res) => {
 // 4. SURAKSHA AI ASSISTANT CHAT ROUTES
 // ==========================================
 
-app.post('/api/assistant/chat', authenticateToken, (req, res) => {
+app.post('/api/assistant/chat', authenticateToken, async (req, res) => {
   try {
     const { message, sessionId = 'default' } = req.body;
     if (!message || !message.trim()) {
@@ -571,7 +571,7 @@ app.post('/api/assistant/chat', authenticateToken, (req, res) => {
     const history = db.getUserChatHistory(userId, sessionId);
 
     // Run Assistant Service
-    const aiResponse = processAssistantQuery(message, history);
+    const aiResponse = await processAssistantQuery(message, history);
 
     // Save Assistant Reply
     const savedReply = db.saveAssistantMessage({
@@ -673,9 +673,9 @@ function isValidUpiId(upiId) {
  * Returns honest data: found with reports, or not found.
  * NEVER fabricates risk scores.
  */
-app.post('/api/lookup/phone', (req, res) => {
+app.all('/api/lookup/phone', (req, res) => {
   try {
-    const { number } = req.body;
+    const number = req.body?.number || req.query?.phone || req.query?.number;
     if (!number || number.trim().length < 5) {
       return res.status(400).json({ error: 'Please provide a valid phone number.' });
     }
@@ -759,9 +759,9 @@ app.post('/api/lookup/phone/report', (req, res) => {
  * POST /api/lookup/upi
  * Looks up a UPI ID in the community reports database.
  */
-app.post('/api/lookup/upi', (req, res) => {
+app.all('/api/lookup/upi', (req, res) => {
   try {
-    const { upiId } = req.body;
+    const upiId = req.body?.upiId || req.query?.upi || req.query?.upiId;
     if (!upiId || !isValidUpiId(upiId)) {
       return res.status(400).json({ error: 'Please provide a valid UPI ID (format: name@bank).' });
     }

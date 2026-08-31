@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Modal, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Modal, TouchableOpacity, Alert, BackHandler } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -233,6 +233,28 @@ const MainAppContent: React.FC = () => {
       subLinking.remove();
     };
   }, [isAuthenticated, addAlert, openThreatDetail]);
+
+  // Hardware Back Button Handler for Android
+  useEffect(() => {
+    const onBackPress = () => {
+      if (activeSubView !== 'NONE') {
+        setActiveSubView('NONE');
+        return true;
+      }
+      if (latestScanResult !== null) {
+        setLatestScanResult(null);
+        return true;
+      }
+      if (activeTab !== 'home') {
+        setActiveTab('home');
+        return true;
+      }
+      return false;
+    };
+
+    const backSubscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => backSubscription.remove();
+  }, [activeSubView, latestScanResult, activeTab, setLatestScanResult]);
 
   const handleClipboardAnalyze = async () => {
     setClipboardAnalyzing(true);

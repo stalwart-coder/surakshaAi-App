@@ -109,6 +109,18 @@
       "storageReference": null,
       "createdAt": "2026-08-31T20:57:40.013Z",
       "completedAt": "2026-08-31T20:57:40.015Z"
+    },
+    {
+      "id": "scan_118423fa35820070",
+      "userId": "guest_user",
+      "type": "TEXT",
+      "status": "COMPLETE",
+      "privacyPreference": "SAVE_HISTORY",
+      "originalFileName": null,
+      "fileSize": 0,
+      "storageReference": null,
+      "createdAt": "2026-08-31T21:35:33.366Z",
+      "completedAt": "2026-08-31T21:35:33.407Z"
     }
   ],
   "analysis_results": [
@@ -373,6 +385,13 @@
       ],
       "officialSourceWarning": "Reserve Bank of India: \"Never access net banking through search engine links or SMS URLs.\"",
       "createdAt": "2026-08-31T20:57:40.014Z"
+    },
+    {
+      "id": "res_a73fc3ee32551243",
+      "scanId": "scan_118423fa35820070",
+      "userId": "guest_user",
+      "inputContent": "Dear SBI Customer, your account is suspended due to pending KYC. Click http://sbi-kyc-update.xyz to verify now or your account will be permanently blocked.",
+      "createdAt": "2026-08-31T21:35:33.406Z"
     }
   ],
   "evidence": [],
@@ -540,6 +559,75 @@
       "recommendedHelpline": null,
       "actionSteps": [],
       "createdAt": "2026-08-31T18:49:10.256Z"
+    },
+    {
+      "id": "chat_7a99dfbdfc071993",
+      "userId": "guest_user",
+      "sessionId": "default",
+      "message": "bhai mujhe police bolke video call pe dara rahe hain kya karu?",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T21:35:04.543Z"
+    },
+    {
+      "id": "chat_753f97c8fbead3bf",
+      "userId": "guest_user",
+      "sessionId": "default",
+      "sender": "assistant",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T21:35:04.563Z"
+    },
+    {
+      "id": "chat_50941e96896b4120",
+      "userId": "guest_user",
+      "sessionId": "default",
+      "message": "bhai mujhe police bolke video call pe dara rahe hain kya karu?",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T21:35:10.051Z"
+    },
+    {
+      "id": "chat_f49040b4f72e27c0",
+      "userId": "guest_user",
+      "sessionId": "default",
+      "sender": "assistant",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T21:35:10.053Z"
+    },
+    {
+      "id": "chat_902ae407997b3c48",
+      "userId": "guest_user",
+      "sessionId": "default",
+      "message": "bhai mujhe police bolke video call pe dara rahe hain kya karu?",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T21:35:29.217Z"
+    },
+    {
+      "id": "chat_39b5a9b064579344",
+      "userId": "guest_user",
+      "sessionId": "default",
+      "message": "You are experiencing a Digital Arrest scam. Real CBI, police, and courts NEVER conduct hearings or arrests via WhatsApp or Skype video calls.",
+      "sender": "assistant",
+      "isUrgent": true,
+      "recommendedHelpline": "1930",
+      "actionSteps": [
+        "1. Disconnect the video call immediately.",
+        "2. Do NOT transfer any \"security deposit\" or \"clearance funds\".",
+        "3. Block the caller number on WhatsApp and Skype.",
+        "4. File a complaint at cybercrime.gov.in or call 1930."
+      ],
+      "createdAt": "2026-08-31T21:35:29.301Z"
     }
   ],
   "user_preferences": [],
@@ -606,6 +694,15 @@
       "resourceId": "scan_187e52a311e7d6be",
       "ip": "127.0.0.1",
       "timestamp": "2026-08-31T20:57:40.015Z"
+    },
+    {
+      "id": "aud_2665e680f0dd",
+      "userId": "guest_user",
+      "action": "SCAN_TEXT",
+      "resourceType": "SCAN",
+      "resourceId": "scan_118423fa35820070",
+      "ip": "127.0.0.1",
+      "timestamp": "2026-08-31T21:35:33.409Z"
     }
   ]
 }

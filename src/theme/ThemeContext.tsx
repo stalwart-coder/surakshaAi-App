@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 import { DARK_THEME, LIGHT_THEME, ThemeColors } from './tokens';
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 export type ThemeMode = 'dark' | 'light' | 'system';
 
 interface ThemeContextType {
@@ -17,28 +19,22 @@ const ThemeContext = createContext<ThemeContextType | null>(null);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const systemColorScheme = useColorScheme();
-  const [mode, setModeState] = useState<ThemeMode>(() => {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved === 'dark' || saved === 'light' || saved === 'system') {
-          return saved as ThemeMode;
-        }
-      }
-    } catch (e) {}
-    return 'light';
-  });
+  const [mode, setModeState] = useState<ThemeMode>('light');
 
-  const isDark = mode === 'system' ? systemColorScheme !== 'light' : mode === 'dark';
+  useEffect(() => {
+    AsyncStorage.getItem(STORAGE_KEY).then((saved) => {
+      if (saved === 'dark' || saved === 'light' || saved === 'system') {
+        setModeState(saved as ThemeMode);
+      }
+    }).catch(() => {});
+  }, []);
+
+  const isDark = mode === 'system' ? systemColorScheme === 'dark' : mode === 'dark';
   const colors = isDark ? DARK_THEME : LIGHT_THEME;
 
   const setThemeMode = (newMode: ThemeMode) => {
     setModeState(newMode);
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY, newMode);
-      }
-    } catch (e) {}
+    AsyncStorage.setItem(STORAGE_KEY, newMode).catch(() => {});
   };
 
   return (

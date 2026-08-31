@@ -79,12 +79,12 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "70c53549-40ac-43da-9764-0f948c299339"
+        "projectId": "587988a5-1338-4619-bba4-821f6559fd5e"
       }
     },
     "runtimeVersion": "1.0.0",
     "updates": {
-      "url": "https://u.expo.dev/70c53549-40ac-43da-9764-0f948c299339"
+      "url": "https://u.expo.dev/587988a5-1338-4619-bba4-821f6559fd5e"
     }
   }
 }

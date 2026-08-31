@@ -8,10 +8,14 @@ import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING } from '../theme/tokens';
 
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+
 export const EvidenceVaultScreen: React.FC = () => {
   const { colors } = useTheme();
   const [evidenceList, setEvidenceList] = useState<EvidenceItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -43,11 +47,64 @@ export const EvidenceVaultScreen: React.FC = () => {
     ]);
   };
 
-  const handleExport = () => {
-    Alert.alert(
-      'Export FIR Evidence Package',
-      'Encrypted evidence dossier package compiled with SHA-256 case fingerprints, ready for submission to National Cybercrime portal / Police FIR.'
-    );
+  const handleExport = async () => {
+    if (evidenceList.length === 0) {
+      Alert.alert('No Evidence Stored', 'Save suspicious messages or threats to the Evidence Vault before exporting a dossier.');
+      return;
+    }
+
+    setIsExporting(true);
+    try {
+      const reportHeader = `==========================================================\n` +
+        `   SURAKSHA AI — CYBERCRIME FORENSIC EVIDENCE DOSSIER\n` +
+        `   Generated on: ${new Date().toLocaleString('en-IN')}\n` +
+        `   Portal: cybercrime.gov.in | Helpline: 1930\n` +
+        `==========================================================\n\n` +
+        `Total Items Captured: ${evidenceList.length}\n\n`;
+
+      const itemsReport = evidenceList.map((item, index) => {
+        return `----------------------------------------------------------\n` +
+          `CASE EVIDENCE ITEM #${index + 1}\n` +
+          `Case Ref ID: ${item.caseReferenceId}\n` +
+          `Title: ${item.title}\n` +
+          `Date Logged: ${item.dateAdded}\n` +
+          `Risk Level: ${item.riskLevel}\n` +
+          `Scam Category: ${item.scamCategory || 'General Scam'}\n` +
+          `Source Type: ${item.type}\n` +
+          `Content / Transcript: ${item.content || 'N/A'}\n` +
+          `Tags: ${(item.tags || []).join(', ')}\n` +
+          `Encrypted: ${item.isEncrypted ? 'YES (AES-256)' : 'NO'}\n` +
+          `----------------------------------------------------------\n`;
+      }).join('\n');
+
+      const footer = `\n==========================================================\n` +
+        `INSTRUCTIONS FOR SUBMISSION TO LAW ENFORCEMENT:\n` +
+        `1. Visit https://cybercrime.gov.in or call 1930 immediately.\n` +
+        `2. Submit this dossier along with transaction UTR/bank SMS.\n` +
+        `3. Keep original digital recordings intact without edits.\n` +
+        `==========================================================\n`;
+
+      const fullDossier = reportHeader + itemsReport + footer;
+      const fileUri = `${FileSystem.cacheDirectory}suraksha_evidence_dossier_${Date.now()}.txt`;
+
+      await FileSystem.writeAsStringAsync(fileUri, fullDossier, {
+        encoding: FileSystem.EncodingType.UTF8,
+      });
+
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(fileUri, {
+          mimeType: 'text/plain',
+          dialogTitle: 'Export Suraksha AI Cyber Evidence Dossier',
+          UTI: 'public.plain-text',
+        });
+      } else {
+        Alert.alert('Dossier Generated', `Evidence saved to: ${fileUri}`);
+      }
+    } catch (err: any) {
+      Alert.alert('Export Failed', err.message || 'Could not export dossier file.');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (

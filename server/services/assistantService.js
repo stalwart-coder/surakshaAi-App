@@ -17,7 +17,7 @@
  */
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=`;
+const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=`;
 
 const SURAKSHA_SYSTEM_PROMPT = `You are Suraksha AI Safety Assistant, an Indian cyber safety expert embedded in the Suraksha AI mobile application. You help Indian users protect themselves from digital fraud, scams, and cyber threats.
 
