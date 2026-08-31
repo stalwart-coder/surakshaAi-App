@@ -292,3 +292,31 @@ export async function fetchAssistantHistory(sessionId = 'default') {
 export async function clearAssistantHistory(sessionId = 'default') {
   return await request(`/assistant/history?sessionId=${sessionId}`, { method: 'DELETE' });
 }
+
+// ==========================================
+// PHONE & UPI INTELLIGENCE CLIENT
+// ==========================================
+
+export async function lookupPhone(number: string) {
+  return await request('/lookup/phone', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ number }),
+  });
+}
+
+export async function reportPhone(number: string, category: string, description?: string) {
+  return await request('/lookup/phone/report', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ number, category, description }),
+  });
+}
+
+export async function lookupUpi(upiId: string) {
+  return await request('/lookup/upi', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ upiId }),
+  });
+}

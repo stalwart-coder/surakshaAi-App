@@ -58,6 +58,10 @@ import { appLockService } from './src/services/auth/appLockService';
 import {
   subscribeToNativeThreats,
   getNativeStoredThreats,
+  getInitialSharedContent,
+  clearSharedContent,
+  subscribeToSharedContent,
+  SharedIncomingContent,
 } from './src/services/native/notificationListenerModule';
 
 type AuthViewType = 'LOGIN' | 'REGISTER' | 'PHONE_OTP' | 'FORGOT_PASSWORD';
@@ -97,6 +101,7 @@ const MainAppContent: React.FC = () => {
   const [activeSubView, setActiveSubView] = useState<SubViewType>('NONE');
   const [selectedAlert, setSelectedAlert] = useState<SecurityAlert | null>(null);
   const [langModalOpen, setLangModalOpen] = useState(false);
+  const [incomingSharedItem, setIncomingSharedItem] = useState<SharedIncomingContent | null>(null);
 
   // Permission onboarding
   const [showPermOnboarding, setShowPermOnboarding] = useState(false);
@@ -225,12 +230,32 @@ const MainAppContent: React.FC = () => {
       }
     });
 
+    // 4. Shared Content Target (Android Share -> Suraksha AI)
+    getInitialSharedContent().then((shared) => {
+      if (shared) {
+        setIncomingSharedItem(shared);
+        setActiveTab('scan');
+        setActiveSubView('NONE');
+        clearSharedContent();
+      }
+    });
+
+    const unsubscribeShared = subscribeToSharedContent((shared) => {
+      if (shared) {
+        setIncomingSharedItem(shared);
+        setActiveTab('scan');
+        setActiveSubView('NONE');
+        clearSharedContent();
+      }
+    });
+
     return () => {
       stopClipboardMonitor();
       if (cleanupTimer) cleanupTimer();
       unsubscribeNative();
       subNotif.remove();
       subLinking.remove();
+      unsubscribeShared();
     };
   }, [isAuthenticated, addAlert, openThreatDetail]);
 
@@ -513,7 +538,11 @@ const MainAppContent: React.FC = () => {
             ) : (
               <ScanScreen
                 initialType={activeScanType}
-                onScanComplete={(res) => setLatestScanResult(res)}
+                sharedContent={incomingSharedItem}
+                onScanComplete={(res) => {
+                  setLatestScanResult(res);
+                  setIncomingSharedItem(null);
+                }}
               />
             )
           ) : activeTab === 'sos' ? (

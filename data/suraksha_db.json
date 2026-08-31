@@ -121,6 +121,30 @@
       "storageReference": null,
       "createdAt": "2026-08-31T21:35:33.366Z",
       "completedAt": "2026-08-31T21:35:33.407Z"
+    },
+    {
+      "id": "scan_a7f11f2f299494fd",
+      "userId": "guest_1788213909836",
+      "type": "TEXT",
+      "status": "COMPLETE",
+      "privacyPreference": "SAVE_HISTORY",
+      "originalFileName": null,
+      "fileSize": 0,
+      "storageReference": null,
+      "createdAt": "2026-08-31T22:06:14.299Z",
+      "completedAt": "2026-08-31T22:06:14.324Z"
+    },
+    {
+      "id": "scan_8c2630ac0ba43607",
+      "userId": "guest_1788214132473",
+      "type": "AUDIO",
+      "status": "FAILED",
+      "privacyPreference": "SAVE_HISTORY",
+      "originalFileName": "funny%20sound%20effects%20Lough%20%23shorts%20%23funny%20%23comedy%20%23sound%20%23hindi%20%23viral%20(1).mp3",
+      "fileSize": 121367,
+      "storageReference": "tmp_a66623b392c667c2b9d3a6c7.mp3",
+      "createdAt": "2026-08-31T22:09:43.820Z",
+      "completedAt": "2026-08-31T22:09:44.845Z"
     }
   ],
   "analysis_results": [
@@ -392,6 +416,13 @@
       "userId": "guest_user",
       "inputContent": "Dear SBI Customer, your account is suspended due to pending KYC. Click http://sbi-kyc-update.xyz to verify now or your account will be permanently blocked.",
       "createdAt": "2026-08-31T21:35:33.406Z"
+    },
+    {
+      "id": "res_aefb8d782c36b75a",
+      "scanId": "scan_a7f11f2f299494fd",
+      "userId": "guest_1788213909836",
+      "inputContent": "Dear Customer, aapka SBI YONO account block hone wala hai today. Turant KYC update karne ke liye iss link par click kare: http://sbi-secure-yono-update.in/verify warna card blocked ho jayega.",
+      "createdAt": "2026-08-31T22:06:14.323Z"
     }
   ],
   "evidence": [],
@@ -628,6 +659,137 @@
         "4. File a complaint at cybercrime.gov.in or call 1930."
       ],
       "createdAt": "2026-08-31T21:35:29.301Z"
+    },
+    {
+      "id": "chat_90edece6b35cae3f",
+      "userId": "guest_1788213909836",
+      "sessionId": "default",
+      "message": "I shared my bank OTP with someone",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T22:07:36.569Z"
+    },
+    {
+      "id": "chat_3200602798be717e",
+      "userId": "guest_1788213909836",
+      "sessionId": "default",
+      "message": "You shared an OTP with an unauthorized person. Act immediately to stop potential fraud.",
+      "sender": "assistant",
+      "isUrgent": true,
+      "recommendedHelpline": "1930",
+      "actionSteps": [
+        "1. Open your official bank app and block your Debit Card / UPI immediately.",
+        "2. Call 1930 (National Cyber Fraud Helpline) or visit cybercrime.gov.in.",
+        "3. Transfer remaining balance to a safe account if NetBanking is still accessible.",
+        "4. Do not answer follow-up calls asking for \"cancellation OTPs\"."
+      ],
+      "createdAt": "2026-08-31T22:07:36.586Z"
+    },
+    {
+      "id": "chat_757349f67360d886",
+      "userId": "guest_1788213909836",
+      "sessionId": "default",
+      "message": "Received SMS saying power will be cut tonight",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T22:07:39.794Z"
+    },
+    {
+      "id": "chat_813d043bca7dd910",
+      "userId": "guest_1788213909836",
+      "sessionId": "default",
+      "message": "Please describe your situation and I will provide specific guidance. Remember: genuine banks, government departments, and police NEVER ask you to transfer money to private accounts or share OTPs over calls.",
+      "sender": "assistant",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [
+        "1. Verify any organization through their official website (e.g. sbi.co.in, cybercrime.gov.in).",
+        "2. Never share Aadhaar, PAN, OTP, or UPI PIN on incoming calls.",
+        "3. Use the Suraksha Scan Center to analyze any suspicious message or link."
+      ],
+      "createdAt": "2026-08-31T22:07:39.796Z"
+    },
+    {
+      "id": "chat_0c89a98e6bf95dbb",
+      "userId": "guest_1788213909836",
+      "sessionId": "default",
+      "message": "Received SMS saying power will be cut tonight",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T22:07:42.757Z"
+    },
+    {
+      "id": "chat_640c13ce505e741d",
+      "userId": "guest_1788213909836",
+      "sessionId": "default",
+      "message": "Please describe your situation and I will provide specific guidance. Remember: genuine banks, government departments, and police NEVER ask you to transfer money to private accounts or share OTPs over calls.",
+      "sender": "assistant",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [
+        "1. Verify any organization through their official website (e.g. sbi.co.in, cybercrime.gov.in).",
+        "2. Never share Aadhaar, PAN, OTP, or UPI PIN on incoming calls.",
+        "3. Use the Suraksha Scan Center to analyze any suspicious message or link."
+      ],
+      "createdAt": "2026-08-31T22:07:42.759Z"
+    },
+    {
+      "id": "chat_0cd7377d3a6a7728",
+      "userId": "guest_1788213909836",
+      "sessionId": "default",
+      "message": "Hi",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T22:07:46.482Z"
+    },
+    {
+      "id": "chat_d1f9d7936841a92c",
+      "userId": "guest_1788213909836",
+      "sessionId": "default",
+      "message": "Please describe your situation and I will provide specific guidance. Remember: genuine banks, government departments, and police NEVER ask you to transfer money to private accounts or share OTPs over calls.",
+      "sender": "assistant",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [
+        "1. Verify any organization through their official website (e.g. sbi.co.in, cybercrime.gov.in).",
+        "2. Never share Aadhaar, PAN, OTP, or UPI PIN on incoming calls.",
+        "3. Use the Suraksha Scan Center to analyze any suspicious message or link."
+      ],
+      "createdAt": "2026-08-31T22:07:46.484Z"
+    },
+    {
+      "id": "chat_2f3675ea512d2da7",
+      "userId": "guest_1788213909836",
+      "sessionId": "default",
+      "message": "Who are you ",
+      "sender": "user",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [],
+      "createdAt": "2026-08-31T22:07:58.273Z"
+    },
+    {
+      "id": "chat_8dd59df9b18f98f5",
+      "userId": "guest_1788213909836",
+      "sessionId": "default",
+      "message": "Please describe your situation and I will provide specific guidance. Remember: genuine banks, government departments, and police NEVER ask you to transfer money to private accounts or share OTPs over calls.",
+      "sender": "assistant",
+      "isUrgent": false,
+      "recommendedHelpline": null,
+      "actionSteps": [
+        "1. Verify any organization through their official website (e.g. sbi.co.in, cybercrime.gov.in).",
+        "2. Never share Aadhaar, PAN, OTP, or UPI PIN on incoming calls.",
+        "3. Use the Suraksha Scan Center to analyze any suspicious message or link."
+      ],
+      "createdAt": "2026-08-31T22:07:58.275Z"
     }
   ],
   "user_preferences": [],
@@ -703,6 +865,15 @@
       "resourceId": "scan_118423fa35820070",
       "ip": "127.0.0.1",
       "timestamp": "2026-08-31T21:35:33.409Z"
+    },
+    {
+      "id": "aud_5dfcdb6a211d",
+      "userId": "guest_1788213909836",
+      "action": "SCAN_TEXT",
+      "resourceType": "SCAN",
+      "resourceId": "scan_a7f11f2f299494fd",
+      "ip": "127.0.0.1",
+      "timestamp": "2026-08-31T22:06:14.325Z"
     }
   ]
 }

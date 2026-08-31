@@ -1,10 +1,10 @@
 package com.suraksha.ai
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
-import androidx.core.app.NotificationManagerCompat
+import android.util.Log
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -15,13 +15,17 @@ import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 
 class SurakshaNotificationModule(private val reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
 
     companion object {
         const val MODULE_NAME = "SurakshaNotificationModule"
+        private const val TAG = "SurakshaNotifModule"
         private var activeReactContext: ReactApplicationContext? = null
+        private var pendingSharedContent: WritableMap? = null
 
         fun notifyThreatDetected(threatJsonStr: String) {
             activeReactContext?.let { context ->
@@ -35,6 +39,106 @@ class SurakshaNotificationModule(private val reactContext: ReactApplicationConte
                 }
             }
         }
+
+        fun handleIncomingIntent(intent: Intent?, context: Context) {
+            if (intent == null) return
+            val action = intent.action ?: return
+
+            if (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE) {
+                try {
+                    val mimeType = intent.type ?: "text/plain"
+                    val sharedMap = Arguments.createMap()
+
+                    if (mimeType.startsWith("text/")) {
+                        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+                            ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                            ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+                            ?: ""
+
+                        if (text.isNotBlank()) {
+                            val isUrl = text.trim().startsWith("http://", ignoreCase = true) ||
+                                    text.trim().startsWith("https://", ignoreCase = true) ||
+                                    (text.trim().contains(".") && !text.trim().contains(" ") && text.trim().length > 4)
+
+                            sharedMap.putString("type", if (isUrl) "LINK" else "TEXT")
+                            sharedMap.putString("text", text.trim())
+                            sharedMap.putString("mimeType", mimeType)
+                        }
+                    } else if (mimeType.startsWith("image/")) {
+                        val streamUri = if (action == Intent.ACTION_SEND_MULTIPLE) {
+                            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.firstOrNull()
+                        } else {
+                            intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                        } ?: intent.clipData?.getItemAt(0)?.uri
+
+                        if (streamUri != null) {
+                            val localFile = copyStreamToCache(streamUri, context, "shared_img", ".jpg")
+                            if (localFile != null && localFile.exists()) {
+                                sharedMap.putString("type", "IMAGE")
+                                sharedMap.putString("uri", "file://${localFile.absolutePath}")
+                                sharedMap.putString("fileName", localFile.name)
+                                sharedMap.putString("mimeType", mimeType)
+                            }
+                        }
+                    } else if (mimeType.startsWith("audio/") || mimeType.contains("audio")) {
+                        val streamUri = if (action == Intent.ACTION_SEND_MULTIPLE) {
+                            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.firstOrNull()
+                        } else {
+                            intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                        } ?: intent.clipData?.getItemAt(0)?.uri
+
+                        if (streamUri != null) {
+                            val ext = when {
+                                mimeType.contains("mp3") || mimeType.contains("mpeg") -> ".mp3"
+                                mimeType.contains("wav") -> ".wav"
+                                mimeType.contains("m4a") || mimeType.contains("mp4") -> ".m4a"
+                                mimeType.contains("aac") -> ".aac"
+                                mimeType.contains("ogg") -> ".ogg"
+                                else -> ".m4a"
+                            }
+                            val localFile = copyStreamToCache(streamUri, context, "shared_audio", ext)
+                            if (localFile != null && localFile.exists()) {
+                                sharedMap.putString("type", "AUDIO")
+                                sharedMap.putString("uri", "file://${localFile.absolutePath}")
+                                sharedMap.putString("fileName", localFile.name)
+                                sharedMap.putString("mimeType", mimeType)
+                            }
+                        }
+                    }
+
+                    if (sharedMap.hasKey("type")) {
+                        pendingSharedContent = sharedMap
+
+                        activeReactContext?.let { reactCtx ->
+                            if (reactCtx.hasActiveReactInstance()) {
+                                reactCtx
+                                    .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                                    .emit("onSharedContentReceived", sharedMap)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error handling incoming share intent", e)
+                }
+            }
+        }
+
+        private fun copyStreamToCache(uri: Uri, context: Context, prefix: String, extension: String): File? {
+            return try {
+                val cacheDir = File(context.cacheDir, "shared_incoming").apply { if (!exists()) mkdirs() }
+                val targetFile = File(cacheDir, "${prefix}_${System.currentTimeMillis()}$extension")
+
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(targetFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                targetFile
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to copy stream from URI: $uri", e)
+                null
+            }
+        }
     }
 
     init {
@@ -42,6 +146,28 @@ class SurakshaNotificationModule(private val reactContext: ReactApplicationConte
     }
 
     override fun getName(): String = MODULE_NAME
+
+    /**
+     * Retrieves any pending shared content that launched or resumed the app
+     */
+    @ReactMethod
+    fun getInitialSharedContent(promise: Promise) {
+        try {
+            val content = pendingSharedContent
+            promise.resolve(content)
+        } catch (e: Exception) {
+            promise.resolve(null)
+        }
+    }
+
+    /**
+     * Clears shared content after it has been consumed by React Native
+     */
+    @ReactMethod
+    fun clearSharedContent(promise: Promise) {
+        pendingSharedContent = null
+        promise.resolve(true)
+    }
 
     /**
      * Checks if Notification Listener Service access is TRULY enabled in Android Settings

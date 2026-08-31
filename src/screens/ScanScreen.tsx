@@ -16,19 +16,21 @@ import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { ScanType, AnalysisResult } from '../types/security';
+import { SharedIncomingContent } from '../services/native/notificationListenerModule';
 import { useSecurity } from '../store/securityStore';
 import { useTheme } from '../theme/ThemeContext';
 import { RADIUS, SPACING, TOUCH_TARGET } from '../theme/tokens';
 import { DEMO_PRESET_SCENARIOS, DEMO_PRESET_LINKS } from '../constants/scamDatabase';
-import { submitTextScan, submitLinkScan, submitImageScan, submitAudioScan } from '../services/api/apiClient';
+import { submitTextScan, submitLinkScan, submitImageScan, submitAudioScan, lookupPhone, lookupUpi } from '../services/api/apiClient';
 import { startCallGuard, stopCallGuard, isCallGuardActive, CallGuardStatus } from '../services/audio/callGuardService';
 
 interface ScanScreenProps {
   initialType?: ScanType;
+  sharedContent?: SharedIncomingContent | null;
   onScanComplete: (result: AnalysisResult) => void;
 }
 
-export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', onScanComplete }) => {
+export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sharedContent, onScanComplete }) => {
   const { incrementScanStats } = useSecurity();
   const { colors, isDark } = useTheme();
 
@@ -109,28 +111,67 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
     }
   };
 
+  // Automatic Shared Content Detection & Processing
+  React.useEffect(() => {
+    if (sharedContent) {
+      if (sharedContent.type === 'TEXT') {
+        setActiveType('TEXT');
+        const text = sharedContent.text || '';
+        setTextInput(text);
+        if (text.trim().length > 2) {
+          handleStartTextScan(text);
+        }
+      } else if (sharedContent.type === 'LINK') {
+        setActiveType('LINK');
+        const link = sharedContent.text || sharedContent.url || '';
+        setUrlInput(link);
+        if (link.trim().length > 3) {
+          handleStartLinkScan(link);
+        }
+      } else if (sharedContent.type === 'IMAGE' && sharedContent.uri) {
+        setActiveType('SCREENSHOT');
+        setSelectedImageUri(sharedContent.uri);
+        setSelectedImageName(sharedContent.fileName || `shared_image_${Date.now()}.jpg`);
+        handleStartImageScan(sharedContent.uri, sharedContent.fileName || 'shared_image.jpg');
+      } else if (sharedContent.type === 'AUDIO' && sharedContent.uri) {
+        setActiveType('CALL_GUARD');
+        const audioObj = {
+          name: sharedContent.fileName || 'Shared Audio.m4a',
+          size: 'Shared Recording',
+          uri: sharedContent.uri,
+          mimeType: sharedContent.mimeType || 'audio/m4a',
+        };
+        setSelectedAudioFile(audioObj);
+        handleStartAudioScan(audioObj);
+      }
+    }
+  }, [sharedContent]);
+
   // Handle Scanning Text
   const handleStartTextScan = async (textToScan = textInput) => {
     if (!textToScan.trim()) return;
     setIsScanning(true);
-    setCurrentStepMessage('Parsing Hinglish dialect & psychological urgency cues...');
+    setCurrentStepMessage('Parsing dialect & Indian extortion indicators...');
     setProgressPercent(35);
 
     try {
       const result = await submitTextScan(textToScan, privacyChoice);
       setProgressPercent(80);
-      setCurrentStepMessage('Evaluating against Indian Cybercrime Threat DB...');
+      setCurrentStepMessage('Evaluating against Scam Intelligence DB...');
       setTimeout(() => {
         setProgressPercent(100);
         setTimeout(() => {
           setIsScanning(false);
           incrementScanStats(result.isScam, false);
           onScanComplete(result);
-        }, 400);
-      }, 400);
-    } catch (e) {
+        }, 300);
+      }, 300);
+    } catch (e: any) {
       setIsScanning(false);
-      Alert.alert('Scan Failed', 'Could not process text analysis.');
+      Alert.alert(
+        'Scan Unavailable',
+        'Could not complete analysis. Please verify network connectivity.'
+      );
     }
   };
 
@@ -206,22 +247,24 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
   };
 
   // Handle Scanning Image (real upload)
-  const handleStartImageScan = async () => {
-    if (!selectedImageUri && !ocrEditableText.trim()) {
+  const handleStartImageScan = async (overrideUri?: string, overrideName?: string) => {
+    const targetUri = overrideUri || selectedImageUri;
+    const targetName = overrideName || selectedImageName;
+    if (!targetUri && !ocrEditableText.trim()) {
       Alert.alert('No Image Selected', 'Please pick an image from your gallery or camera first.');
       return;
     }
     setIsScanning(true);
-    setCurrentStepMessage('Extracting text from image...');
+    setCurrentStepMessage('Extracting text with Multilingual OCR...');
     setProgressPercent(30);
 
     try {
       let result: AnalysisResult;
-      if (selectedImageUri) {
+      if (targetUri) {
         result = await submitImageScan(
           {
-            uri: selectedImageUri,
-            name: selectedImageName || 'image.jpg',
+            uri: targetUri,
+            name: targetName || 'image.jpg',
             type: 'image/jpeg',
           },
           privacyChoice,
@@ -277,8 +320,9 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
   };
 
   // Handle Scanning Audio (real file upload)
-  const handleStartAudioScan = async () => {
-    if (!selectedAudioFile) {
+  const handleStartAudioScan = async (overrideFile?: { uri: string; name: string; mimeType: string }) => {
+    const targetFile = overrideFile || selectedAudioFile;
+    if (!targetFile) {
       Alert.alert(
         'No Audio File Selected',
         'Please pick an audio file first using the "Pick Audio File" button.'
@@ -287,14 +331,14 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
     }
     setIsScanning(true);
     setProgressPercent(15);
-    setCurrentStepMessage('Uploading audio file...');
+    setCurrentStepMessage('Uploading audio file securely to STT engine...');
 
     try {
       const result = await submitAudioScan(
         {
-          uri: selectedAudioFile.uri,
-          name: selectedAudioFile.name,
-          type: selectedAudioFile.mimeType,
+          uri: targetFile.uri,
+          name: targetFile.name,
+          type: targetFile.mimeType,
         },
         privacyChoice,
         (step, pct) => {
@@ -326,7 +370,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
       } else {
         Alert.alert(
           'Audio Analysis Failed',
-          'Could not process this audio file. Please check the format and try again.'
+          e?.message || 'Could not process this audio file. Please check the format and try again.'
         );
       }
     }
@@ -338,38 +382,29 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
     setPhoneIsLoading(true);
     setPhoneReport(null);
     try {
-      const response = await fetch('http://localhost:4000/api/lookup/phone', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ number: targetNum.trim() }),
-      });
-      if (response.ok) {
-        const data = await response.json();
-        if (data.found) {
-          setPhoneReport({
-            number: targetNum.trim(),
-            riskScore: data.riskScore,
-            flagCount: data.reportCount,
-            carrier: data.carrier || null,
-            state: data.region || null,
-            category: data.category || null,
-            isSpam: data.riskScore >= 50,
-            noReports: false,
-          });
-        } else {
-          setPhoneReport({
-            number: targetNum.trim(),
-            riskScore: null,
-            flagCount: 0,
-            carrier: null,
-            state: null,
-            category: null,
-            isSpam: false,
-            noReports: true,
-          });
-        }
+      const data = await lookupPhone(targetNum.trim());
+      if (data && data.found) {
+        setPhoneReport({
+          number: targetNum.trim(),
+          riskScore: data.riskScore,
+          flagCount: data.reportCount,
+          carrier: data.carrier || null,
+          state: data.region || null,
+          category: data.category || null,
+          isSpam: data.riskScore >= 50,
+          noReports: false,
+        });
       } else {
-        throw new Error('Backend error');
+        setPhoneReport({
+          number: targetNum.trim(),
+          riskScore: null,
+          flagCount: 0,
+          carrier: null,
+          state: null,
+          category: null,
+          isSpam: false,
+          noReports: true,
+        });
       }
     } catch {
       // Backend offline — show honest no-data state
@@ -776,7 +811,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
           </View>
 
           <TouchableOpacity
-            onPress={handleStartImageScan}
+            onPress={() => handleStartImageScan()}
             disabled={!selectedImageUri && !ocrEditableText.trim()}
             activeOpacity={0.8}
             style={[
@@ -912,7 +947,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', on
                   </TouchableOpacity>
                 </View>
                 <TouchableOpacity
-                  onPress={handleStartAudioScan}
+                  onPress={() => handleStartAudioScan()}
                   activeOpacity={0.8}
                   style={[styles.primaryScanActionBtn, { backgroundColor: colors.danger, marginTop: 8 }]}
                 >

@@ -9,6 +9,15 @@ import { SecurityAlert } from "../../types/security";
 
 const { SurakshaNotificationModule } = NativeModules;
 
+export interface SharedIncomingContent {
+  type: 'TEXT' | 'LINK' | 'IMAGE' | 'AUDIO';
+  text?: string;
+  url?: string;
+  uri?: string;
+  fileName?: string;
+  mimeType?: string;
+}
+
 export interface NativeDiagnostics {
   isServiceConnected: boolean;
   isPermissionGranted: boolean;
@@ -150,3 +159,54 @@ export function subscribeToNativeThreats(
     sub.remove();
   };
 }
+
+/**
+ * Retrieves initial shared content that launched/resumed the app
+ */
+export async function getInitialSharedContent(): Promise<SharedIncomingContent | null> {
+  if (Platform.OS !== 'android' || !SurakshaNotificationModule) {
+    return null;
+  }
+  try {
+    const data = await SurakshaNotificationModule.getInitialSharedContent();
+    return data || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Clears pending shared content after consumption
+ */
+export async function clearSharedContent(): Promise<boolean> {
+  if (Platform.OS !== 'android' || !SurakshaNotificationModule) {
+    return false;
+  }
+  try {
+    return await SurakshaNotificationModule.clearSharedContent();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Subscribes to real-time shared content events while app is open
+ */
+export function subscribeToSharedContent(
+  callback: (shared: SharedIncomingContent) => void
+): () => void {
+  if (!eventEmitter) {
+    return () => {};
+  }
+
+  const sub = eventEmitter.addListener('onSharedContentReceived', (data: SharedIncomingContent) => {
+    if (data && data.type) {
+      callback(data);
+    }
+  });
+
+  return () => {
+    sub.remove();
+  };
+}
+
