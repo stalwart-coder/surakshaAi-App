@@ -67,15 +67,15 @@ class SurakshaNotificationModule(private val reactContext: ReactApplicationConte
     @ReactMethod
     fun openNotificationAccessSettings(promise: Promise) {
         try {
-            val intent = Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS").apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             reactContext.startActivity(intent)
             promise.resolve(true)
         } catch (e: Exception) {
             try {
-                val fallbackIntent = Intent(Settings.ACTION_NOTIFICATION_SETTINGS).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                val fallbackIntent = Intent(Settings.ACTION_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 reactContext.startActivity(fallbackIntent)
                 promise.resolve(true)
