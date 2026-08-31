@@ -39,12 +39,15 @@ import { AssistantScreen } from './src/screens/AssistantScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { AutoProtectionScreen } from './src/screens/AutoProtectionScreen';
 import { PermissionOnboardingScreen } from './src/screens/PermissionOnboardingScreen';
+import { ThreatDetailScreen } from './src/screens/ThreatDetailScreen';
+import { DeveloperDiagnosticsScreen } from './src/screens/DeveloperDiagnosticsScreen';
 import { ScanType, SecurityAlert, AnalysisResult } from './src/types/security';
+import { Linking } from 'react-native';
 
 // Background task registration (must be imported at top level)
 import './src/tasks/smsBackgroundTask';
 
-// Automatic protection services
+// Automatic protection services & native bridge
 import { setupNotificationChannels, requestNotificationPermission } from './src/services/alerts/notificationService';
 import { startClipboardMonitor, stopClipboardMonitor } from './src/services/monitoring/clipboardMonitor';
 import { runSmsScanCycle } from './src/services/monitoring/smsMonitor';
@@ -52,13 +55,39 @@ import { surakshaStorage, STORAGE_KEYS } from './src/services/storage/asyncStora
 import { analyzeWithML } from './src/services/mlNLP';
 import { AppLockModal } from './src/components/security/AppLockModal';
 import { appLockService } from './src/services/auth/appLockService';
+import {
+  subscribeToNativeThreats,
+  getNativeStoredThreats,
+} from './src/services/native/notificationListenerModule';
 
 type AuthViewType = 'LOGIN' | 'REGISTER' | 'PHONE_OTP' | 'FORGOT_PASSWORD';
-type SubViewType = 'NONE' | 'VAULT' | 'HISTORY' | 'FAMILY' | 'ASSISTANT' | 'HOW_TO_USE' | 'GUIDE_REPLAY' | 'ALERTS_DETAIL' | 'AUTO_PROTECTION' | 'PERMISSION_ONBOARDING';
+type SubViewType =
+  | 'NONE'
+  | 'VAULT'
+  | 'HISTORY'
+  | 'FAMILY'
+  | 'ASSISTANT'
+  | 'HOW_TO_USE'
+  | 'GUIDE_REPLAY'
+  | 'ALERTS_DETAIL'
+  | 'THREAT_DETAIL'
+  | 'AUTO_PROTECTION'
+  | 'PERMISSION_ONBOARDING'
+  | 'DIAGNOSTICS';
 
 const MainAppContent: React.FC = () => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
-  const { hasCompletedOnboarding, completeOnboarding, latestScanResult, setLatestScanResult, alerts, language, setLanguage, t } = useSecurity();
+  const {
+    hasCompletedOnboarding,
+    completeOnboarding,
+    latestScanResult,
+    setLatestScanResult,
+    alerts,
+    addAlert,
+    language,
+    setLanguage,
+    t,
+  } = useSecurity();
   const { colors, isDark } = useTheme();
 
   // Navigation States
@@ -66,6 +95,7 @@ const MainAppContent: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NativeTabType>('home');
   const [activeScanType, setActiveScanType] = useState<ScanType>('TEXT');
   const [activeSubView, setActiveSubView] = useState<SubViewType>('NONE');
+  const [selectedAlert, setSelectedAlert] = useState<SecurityAlert | null>(null);
   const [langModalOpen, setLangModalOpen] = useState(false);
 
   // Permission onboarding
@@ -83,6 +113,36 @@ const MainAppContent: React.FC = () => {
     signals: string[];
   }>({ visible: false, text: '', score: 0, signals: [] });
   const [clipboardAnalyzing, setClipboardAnalyzing] = useState(false);
+
+  // Handler for opening ThreatDetailScreen
+  const openThreatDetail = useCallback((threatId: string, directAlert?: SecurityAlert) => {
+    if (directAlert) {
+      setSelectedAlert(directAlert);
+      setActiveSubView('THREAT_DETAIL');
+      return;
+    }
+    const found = alerts.find((a) => a.id === threatId || a.id.includes(threatId));
+    if (found) {
+      setSelectedAlert(found);
+      setActiveSubView('THREAT_DETAIL');
+    } else {
+      // Create a fallback alert container if loading directly by threatId
+      const fallbackAlert: SecurityAlert = {
+        id: threatId,
+        title: 'Intercepted Threat Alert',
+        category: 'Automatic Scam Detection',
+        riskLevel: 'HIGH',
+        summary: 'A suspicious message was detected and analyzed by Suraksha AI.',
+        timestamp: 'Just now',
+        sourceType: 'TEXT',
+        isRead: false,
+        isReported: false,
+        evidenceSaved: false,
+      };
+      setSelectedAlert(fallbackAlert);
+      setActiveSubView('THREAT_DETAIL');
+    }
+  }, [alerts]);
 
   // Initialize protection services when user is authenticated
   useEffect(() => {
@@ -105,6 +165,14 @@ const MainAppContent: React.FC = () => {
         setIsLocked(true);
       }
 
+      // Sync any stored threats captured by native background service while app was closed
+      try {
+        const nativeStored = await getNativeStoredThreats();
+        if (nativeStored && nativeStored.length > 0) {
+          nativeStored.forEach((t) => addAlert(t));
+        }
+      } catch {}
+
       // Live 5-minute active SMS / Threat scan interval
       runSmsScanCycle();
       const smsInterval = setInterval(() => {
@@ -121,18 +189,50 @@ const MainAppContent: React.FC = () => {
       cleanupTimer = fn;
     });
 
-    // Notification tap handler — open app to alerts tab
-    const sub = Notifications.addNotificationResponseReceivedListener(() => {
-      setActiveTab('intel');
-      setActiveSubView('NONE');
+    // 1. Subscribe to real-time threats emitted by native Android listener
+    const unsubscribeNative = subscribeToNativeThreats((threat) => {
+      addAlert(threat);
+    });
+
+    // 2. Notification tap handler — opens exact threat if threatId is in payload
+    const subNotif = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response.notification.request.content.data;
+      if (data?.threatId) {
+        openThreatDetail(data.threatId);
+      } else if (data?.scanId) {
+        openThreatDetail(data.scanId);
+      } else {
+        setActiveTab('intel');
+        setActiveSubView('NONE');
+      }
+    });
+
+    // 3. Deep link handler: suraksha://threat/:id
+    const handleDeepLink = (event: { url: string }) => {
+      const url = event?.url || '';
+      if (url.includes('suraksha://threat/')) {
+        const threatId = url.replace('suraksha://threat/', '').split('?')[0].trim();
+        if (threatId) {
+          openThreatDetail(threatId);
+        }
+      }
+    };
+
+    const subLinking = Linking.addEventListener('url', handleDeepLink);
+    Linking.getInitialURL().then((initialUrl) => {
+      if (initialUrl) {
+        handleDeepLink({ url: initialUrl });
+      }
     });
 
     return () => {
       stopClipboardMonitor();
       if (cleanupTimer) cleanupTimer();
-      sub.remove();
+      unsubscribeNative();
+      subNotif.remove();
+      subLinking.remove();
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, addAlert, openThreatDetail]);
 
   const handleClipboardAnalyze = async () => {
     setClipboardAnalyzing(true);
@@ -158,8 +258,10 @@ const MainAppContent: React.FC = () => {
       case 'HOW_TO_USE': return { title: 'User Guide', subtitle: 'How to use Suraksha AI' };
       case 'GUIDE_REPLAY': return { title: 'Interactive Tour', subtitle: 'Security features overview' };
       case 'ALERTS_DETAIL': return { title: 'Security Alert', subtitle: 'Threat details & advice' };
+      case 'THREAT_DETAIL': return { title: 'Threat Dossier', subtitle: 'Forensic scan & actions' };
       case 'AUTO_PROTECTION': return { title: 'Auto Protection', subtitle: 'Automatic scam monitoring' };
       case 'PERMISSION_ONBOARDING': return { title: 'Setup Protection', subtitle: 'Grant required permissions' };
+      case 'DIAGNOSTICS': return { title: 'Diagnostics', subtitle: 'Native service monitor' };
       default: return { title: 'Suraksha AI', subtitle: 'Digital Safety' };
     }
   };
@@ -177,7 +279,8 @@ const MainAppContent: React.FC = () => {
   };
 
   const handleViewAlertDetails = (alert: SecurityAlert) => {
-    setActiveSubView('ALERTS_DETAIL');
+    setSelectedAlert(alert);
+    setActiveSubView('THREAT_DETAIL');
   };
 
   const handleSelectHistoryScan = (scan: AnalysisResult) => {
@@ -338,7 +441,33 @@ const MainAppContent: React.FC = () => {
           ) : activeSubView === 'GUIDE_REPLAY' ? (
             <InteractiveGuideScreen onComplete={() => setActiveSubView('NONE')} />
           ) : activeSubView === 'AUTO_PROTECTION' ? (
-            <AutoProtectionScreen onBack={() => setActiveSubView('NONE')} />
+            <AutoProtectionScreen
+              onBack={() => setActiveSubView('NONE')}
+              onOpenDiagnostics={() => setActiveSubView('DIAGNOSTICS')}
+            />
+          ) : activeSubView === 'DIAGNOSTICS' ? (
+            <DeveloperDiagnosticsScreen onBack={() => setActiveSubView('NONE')} />
+          ) : activeSubView === 'THREAT_DETAIL' && selectedAlert ? (
+            <ThreatDetailScreen
+              alert={selectedAlert}
+              onBack={() => {
+                setSelectedAlert(null);
+                setActiveSubView('NONE');
+              }}
+              onOpenSOS={handleOpenSOS}
+              onCheckUrl={(url) => {
+                setActiveScanType('LINK');
+                setSelectedAlert(null);
+                setActiveSubView('NONE');
+                setActiveTab('scan');
+              }}
+              onCheckPhone={(phone) => {
+                setActiveScanType('PHONE');
+                setSelectedAlert(null);
+                setActiveSubView('NONE');
+                setActiveTab('scan');
+              }}
+            />
           ) : activeSubView === 'PERMISSION_ONBOARDING' ? (
             <PermissionOnboardingScreen onComplete={() => setActiveSubView('NONE')} />
           ) : activeTab === 'home' ? (
@@ -377,6 +506,7 @@ const MainAppContent: React.FC = () => {
               onOpenHowToUse={() => setActiveSubView('HOW_TO_USE')}
               onOpenGuide={() => setActiveSubView('GUIDE_REPLAY')}
               onOpenAutoProtection={() => setActiveSubView('AUTO_PROTECTION')}
+              onOpenDiagnostics={() => setActiveSubView('DIAGNOSTICS')}
               onOpenSetPin={() => setIsSettingPinModal(true)}
             />
           ) : null}

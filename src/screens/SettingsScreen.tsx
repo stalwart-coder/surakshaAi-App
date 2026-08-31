@@ -15,6 +15,7 @@ interface SettingsScreenProps {
   onOpenGuide: () => void;
   onOpenAutoProtection?: () => void;
   onOpenSetPin?: () => void;
+  onOpenDiagnostics?: () => void;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
@@ -25,6 +26,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onOpenGuide,
   onOpenAutoProtection,
   onOpenSetPin,
+  onOpenDiagnostics,
 }) => {
   const { preferences, updatePreferences, updatePermission, language, setLanguage } = useSecurity();
   const { user, logout, toggleBiometric } = useAuth();
@@ -276,7 +278,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         )}
       </View>
 
-      {/* Progressive Permissions — now links to Auto Protection screen */}
+      {/* Progressive Permissions — links to Auto Protection screen */}
       <TouchableOpacity
         onPress={onOpenAutoProtection}
         style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
@@ -294,6 +296,27 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           SMS scanning, WhatsApp protection, Live Call Guard, and clipboard monitoring
         </Text>
       </TouchableOpacity>
+
+      {/* Developer Diagnostics */}
+      {onOpenDiagnostics && (
+        <TouchableOpacity
+          onPress={onOpenDiagnostics}
+          style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+          activeOpacity={0.8}
+        >
+          <View style={styles.sectionHeader}>
+            <Ionicons name="code-working" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
+            <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary }]}>
+              DEVELOPER DIAGNOSTICS
+            </Text>
+            <View style={{ flex: 1 }} />
+            <Text style={[TYPOGRAPHY.caption, { color: colors.primary }]}>Inspect →</Text>
+          </View>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 4 }]}>
+            Live native listener status, permission status, telemetry and test triggers
+          </Text>
+        </TouchableOpacity>
+      )}
 
       {/* Data Controls */}
       <TouchableOpacity

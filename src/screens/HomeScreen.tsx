@@ -192,6 +192,105 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <Ionicons name="chevron-forward" size={20} color="#ffffff" />
       </TouchableOpacity>
 
+      {/* ── 2.5 Real Telemetry Dashboard Stats ── */}
+      <View style={[styles.statsBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={styles.statCol}>
+          <Text style={[styles.statNumber, { color: dailyStats.threatsBlocked > 0 ? colors.danger : colors.textMuted }]}>
+            {dailyStats.threatsBlocked}
+          </Text>
+          <Text style={[styles.statLabelText, { color: colors.textMuted }]}>Threats Blocked</Text>
+        </View>
+        <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+        <View style={styles.statCol}>
+          <Text style={[styles.statNumber, { color: colors.text }]}>{dailyStats.messagesAnalyzed}</Text>
+          <Text style={[styles.statLabelText, { color: colors.textMuted }]}>Scans Today</Text>
+        </View>
+        <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+        <View style={styles.statCol}>
+          <Text style={[styles.statNumber, { color: colors.primaryLight }]}>{dailyStats.evidenceSaved}</Text>
+          <Text style={[styles.statLabelText, { color: colors.textMuted }]}>Saved Vault</Text>
+        </View>
+      </View>
+
+      {/* ── 2.6 RECENT THREATS (PART 43 SPECIFICATION) ── */}
+      <View style={styles.sectionHeaderRow}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Ionicons name="shield-half" size={16} color={alerts.length > 0 ? colors.danger : colors.textSecondary} />
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Threats</Text>
+        </View>
+        <Text style={[styles.sectionSubtitle, { color: colors.textMuted }]}>
+          {alerts.length > 0 ? `${alerts.length} Detected` : 'All Clear'}
+        </Text>
+      </View>
+
+      {alerts.length > 0 ? (
+        <View style={{ gap: 8, marginBottom: SPACING.sm }}>
+          {alerts.slice(0, 3).map((item) => (
+            <TouchableOpacity
+              key={item.id}
+              onPress={() => onViewAlertDetails(item)}
+              activeOpacity={0.8}
+              style={[
+                styles.recentThreatCard,
+                {
+                  backgroundColor: item.riskLevel === 'CRITICAL' || item.riskLevel === 'HIGH' ? (isDark ? '#1a0b0e' : '#fff5f5') : colors.card,
+                  borderColor: item.riskLevel === 'CRITICAL' || item.riskLevel === 'HIGH' ? colors.danger : colors.border,
+                },
+              ]}
+            >
+              <View style={styles.recentThreatTop}>
+                <View style={[styles.recentThreatIcon, { backgroundColor: 'rgba(239,68,68,0.15)' }]}>
+                  <Ionicons
+                    name={
+                      item.title.toLowerCase().includes('telegram')
+                        ? 'paper-plane'
+                        : item.title.toLowerCase().includes('sms')
+                        ? 'mail'
+                        : 'logo-whatsapp'
+                    }
+                    size={16}
+                    color={item.title.toLowerCase().includes('telegram') ? '#2CA5E0' : '#25D366'}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={[styles.recentThreatSource, { color: colors.text }]}>
+                      {item.title.split('—')[0]?.trim() || 'WhatsApp'}
+                    </Text>
+                    <View style={[styles.riskSmallTag, { backgroundColor: item.riskLevel === 'CRITICAL' || item.riskLevel === 'HIGH' ? colors.danger : colors.warning }]}>
+                      <Text style={styles.riskSmallTagText}>{item.riskLevel} RISK</Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.recentThreatCategory, { color: item.riskLevel === 'CRITICAL' || item.riskLevel === 'HIGH' ? colors.danger : colors.textSecondary }]}>
+                    {item.category || 'Suspicious Message'}
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={[styles.recentThreatPreview, { color: colors.textSecondary }]} numberOfLines={2}>
+                "{item.summary || (item as any).inputContent || 'Threat intercepted by background monitor.'}"
+              </Text>
+
+              <View style={[styles.recentThreatFooter, { borderTopColor: colors.border }]}>
+                <Text style={[styles.recentThreatTime, { color: colors.textMuted }]}>{item.timestamp}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                  <Text style={[styles.viewDetailsText, { color: colors.primaryLight }]}>View Dossier</Text>
+                  <Ionicons name="chevron-forward" size={12} color={colors.primaryLight} />
+                </View>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : (
+        <View style={[styles.emptyThreatBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Ionicons name="shield-checkmark" size={32} color={colors.success} style={{ opacity: 0.8 }} />
+          <Text style={[styles.emptyThreatTitle, { color: colors.text }]}>No suspicious activity detected yet</Text>
+          <Text style={[styles.emptyThreatSub, { color: colors.textMuted }]}>
+            Background protection is active. Suspicious messages will appear here.
+          </Text>
+        </View>
+      )}
+
       {/* ── 3. AI Scanner Grid ── */}
       <View style={styles.sectionHeaderRow}>
         <Text style={[styles.sectionTitle, { color: colors.text }]}>Check for Scam</Text>
@@ -784,5 +883,108 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 13,
     fontWeight: '800',
+  },
+  statsBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingVertical: 10,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    marginVertical: SPACING.xs,
+  },
+  statCol: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  statNumber: {
+    fontSize: 18,
+    fontWeight: '900',
+  },
+  statLabelText: {
+    fontSize: 9,
+    fontWeight: '700',
+    marginTop: 1,
+  },
+  statDivider: {
+    width: 1,
+    height: 24,
+  },
+  recentThreatCard: {
+    borderRadius: RADIUS.lg,
+    padding: SPACING.md,
+    borderWidth: 1.5,
+  },
+  recentThreatTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 6,
+  },
+  recentThreatIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: RADIUS.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  recentThreatSource: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  riskSmallTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  riskSmallTagText: {
+    color: '#ffffff',
+    fontSize: 8,
+    fontWeight: '900',
+  },
+  recentThreatCategory: {
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 1,
+  },
+  recentThreatPreview: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontStyle: 'italic',
+    marginBottom: 8,
+  },
+  recentThreatFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  recentThreatTime: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  viewDetailsText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  emptyThreatBox: {
+    padding: SPACING.md,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    marginBottom: SPACING.sm,
+  },
+  emptyThreatTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    marginTop: 4,
+  },
+  emptyThreatSub: {
+    fontSize: 11,
+    textAlign: 'center',
+    lineHeight: 15,
   },
 });

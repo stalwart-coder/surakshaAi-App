@@ -3,6 +3,7 @@
     "name": "Suraksha AI",
     "slug": "suraksha-ai",
     "version": "1.0.0",
+    "scheme": "suraksha",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -26,6 +27,7 @@
       },
       "package": "com.suraksha.ai",
       "permissions": [
+        "POST_NOTIFICATIONS",
         "READ_SMS",
         "RECEIVE_SMS",
         "CAMERA",
