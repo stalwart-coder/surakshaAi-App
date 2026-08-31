@@ -1,0 +1,21 @@
+node_modules/
+.expo/
+dist/
+npm-debug.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+web-build/
+
+# Android
+android/app/build/
+android/.gradle/
+android/build/
+android/local.properties
+android/app/debug.keystore
+
+# macOS
+.DS_Store
