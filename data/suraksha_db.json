@@ -61,6 +61,54 @@
       "storageReference": null,
       "createdAt": "2026-08-31T18:46:41.120Z",
       "completedAt": "2026-08-31T18:46:41.175Z"
+    },
+    {
+      "id": "scan_59953ad70dccaab9",
+      "userId": "guest_1788209613479",
+      "type": "TEXT",
+      "status": "COMPLETE",
+      "privacyPreference": "SAVE_HISTORY",
+      "originalFileName": null,
+      "fileSize": 0,
+      "storageReference": null,
+      "createdAt": "2026-08-31T20:55:44.947Z",
+      "completedAt": "2026-08-31T20:55:44.963Z"
+    },
+    {
+      "id": "scan_4783c76692db26ce",
+      "userId": "guest_1788209613479",
+      "type": "TEXT",
+      "status": "COMPLETE",
+      "privacyPreference": "SAVE_HISTORY",
+      "originalFileName": null,
+      "fileSize": 0,
+      "storageReference": null,
+      "createdAt": "2026-08-31T20:56:30.111Z",
+      "completedAt": "2026-08-31T20:56:30.115Z"
+    },
+    {
+      "id": "scan_93c9de8a34d7e1d2",
+      "userId": "guest_1788209613479",
+      "type": "AUDIO",
+      "status": "FAILED",
+      "privacyPreference": "SAVE_HISTORY",
+      "originalFileName": "%E2%9D%A4%EF%B8%8FHappy%20Birthday%20To%20%23happybirthdaysong%20You%20%F0%9F%8E%82%20%23birthdaycakelyrics%20%23happybirthday%20%23birthdaysong%20%23cake%20(1).mp3",
+      "fileSize": 2046638,
+      "storageReference": "tmp_9efb16009a6dda61aeb1fd0d.mp3",
+      "createdAt": "2026-08-31T20:57:03.426Z",
+      "completedAt": "2026-08-31T20:57:09.743Z"
+    },
+    {
+      "id": "scan_187e52a311e7d6be",
+      "userId": "guest_1788209613479",
+      "type": "LINK",
+      "status": "COMPLETE",
+      "privacyPreference": "SAVE_HISTORY",
+      "originalFileName": "http://sbi-kyc-instant-update.site/login",
+      "fileSize": 0,
+      "storageReference": null,
+      "createdAt": "2026-08-31T20:57:40.013Z",
+      "completedAt": "2026-08-31T20:57:40.015Z"
     }
   ],
   "analysis_results": [
@@ -271,6 +319,60 @@
       "userId": "guest_1788201975894",
       "inputContent": "Dear Customer, aapka SBI YONO account block hone wala hai today. Turant KYC update karne ke liye iss link par click kare: http://sbi-secure-yono-update.in/verify warna card blocked ho jayega.",
       "createdAt": "2026-08-31T18:46:41.174Z"
+    },
+    {
+      "id": "res_8681509157b88679",
+      "scanId": "scan_59953ad70dccaab9",
+      "userId": "guest_1788209613479",
+      "inputContent": "તમારું PGVCL Electricity connection આજે રાત્રે 9:30 વાગ્યે કટ થશે. તમારું પાછલું બિલ અપડેટ નથી. તરત જ અમારા Officer 9825123456 પર call કરીને ₹10 bill update કરો.",
+      "createdAt": "2026-08-31T20:55:44.962Z"
+    },
+    {
+      "id": "res_579d96910bd1cf16",
+      "scanId": "scan_4783c76692db26ce",
+      "userId": "guest_1788209613479",
+      "inputContent": "Aapke bete ko police ne rape case mein arrest kar liya hai. Agar aap turant ₹50,000 transfer nahi karenge to case serious ho jayega aur court mein pesh karenge. Kisi ko batana mat.",
+      "createdAt": "2026-08-31T20:56:30.114Z"
+    },
+    {
+      "id": "res_a3d0c6dd7fdb1857",
+      "scanId": "scan_187e52a311e7d6be",
+      "userId": "guest_1788209613479",
+      "inputContent": "http://sbi-kyc-instant-update.site/login",
+      "isValidUrl": true,
+      "riskLevel": "CRITICAL",
+      "riskScore": 99,
+      "isScam": true,
+      "scamCategory": "PHISHING_LINK_IMPERSONATION",
+      "detectedLanguages": [
+        {
+          "name": "English",
+          "percentage": 100,
+          "scriptType": "Latin"
+        }
+      ],
+      "indicators": [
+        "High-risk cheap TLD often abused for disposable phishing campaigns.",
+        "Brand Impersonation: Domain contains \"sbi\" but is not official.",
+        "Suspicious credential extraction keyword: \"kyc\""
+      ],
+      "manipulationTactics": [
+        {
+          "id": "t-phish",
+          "name": "Homograph Domain Spoofing",
+          "intensity": "HIGH",
+          "description": "Imitating reputable institutions to deceive citizens."
+        }
+      ],
+      "explanation": "This URL displays strong indicators of a malicious phishing clone designed to capture banking or personal credentials.",
+      "immediateAction": "DO NOT OPEN THIS LINK. It is a fraudulent phishing site.",
+      "stepByStepPlaybook": [
+        "Do not tap or submit credentials on this website.",
+        "Check your genuine account details on the bank official mobile app.",
+        "Report phishing URL to CERT-In (incident@cert-in.org.in)."
+      ],
+      "officialSourceWarning": "Reserve Bank of India: \"Never access net banking through search engine links or SMS URLs.\"",
+      "createdAt": "2026-08-31T20:57:40.014Z"
     }
   ],
   "evidence": [],
@@ -477,6 +579,33 @@
       "resourceId": "scan_9c09ab72c774bba3",
       "ip": "127.0.0.1",
       "timestamp": "2026-08-31T18:46:41.176Z"
+    },
+    {
+      "id": "aud_c040eff6df83",
+      "userId": "guest_1788209613479",
+      "action": "SCAN_TEXT",
+      "resourceType": "SCAN",
+      "resourceId": "scan_59953ad70dccaab9",
+      "ip": "127.0.0.1",
+      "timestamp": "2026-08-31T20:55:44.964Z"
+    },
+    {
+      "id": "aud_2fb964bfdc8e",
+      "userId": "guest_1788209613479",
+      "action": "SCAN_TEXT",
+      "resourceType": "SCAN",
+      "resourceId": "scan_4783c76692db26ce",
+      "ip": "127.0.0.1",
+      "timestamp": "2026-08-31T20:56:30.116Z"
+    },
+    {
+      "id": "aud_ea8e6d27f7af",
+      "userId": "guest_1788209613479",
+      "action": "SCAN_LINK",
+      "resourceType": "SCAN",
+      "resourceId": "scan_187e52a311e7d6be",
+      "ip": "127.0.0.1",
+      "timestamp": "2026-08-31T20:57:40.015Z"
     }
   ]
 }
