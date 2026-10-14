@@ -153,8 +153,8 @@ export const OnboardingScreen: React.FC = () => {
 
               <View style={styles.permItem}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.permName}>Clipboard & SMS Scanner</Text>
-                  <Text style={styles.permDesc}>Instant paste analysis of suspicious messages</Text>
+                  <Text style={styles.permName}>Background Notification & SMS</Text>
+                  <Text style={styles.permDesc}>Automatic scam detection for incoming messages</Text>
                 </View>
                 <Switch
                   value={preferences.permissions.messages}

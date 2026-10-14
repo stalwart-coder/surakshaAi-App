@@ -2,25 +2,26 @@
  * Suraksha AI — Call Guard Service (Live Audio Analysis)
  *
  * MODE A: LIVE CALL GUARD
- * Records microphone in short chunks, runs on-device speech-to-text (expo-speech / Voice API),
- * then sends transcribed text to ML API for scam detection.
+ * Records microphone in short chunks, sends to STT via backend,
+ * then analyzes transcript for scam patterns.
  *
  * ANDROID REALITY:
- * - We can only capture microphone during active app foreground use
- * - We CANNOT intercept actual phone call audio (Android 9+ blocks this for 3rd-party apps)
- * - This feature works as a "parallel listener" — user puts speaker on and taps Guard
- * - For WhatsApp/Telegram calls: user activates Guard before accepting call
+ * - We can only capture microphone during active app foreground use.
+ * - We CANNOT intercept actual phone call audio (Android 9+ blocks this).
+ * - This works as a "parallel listener" — user puts phone on speaker, taps Guard.
+ * - For WhatsApp/Telegram voice: user activates Guard BEFORE accepting.
  *
  * MODE B: AUDIO FILE SHARING
  * When user shares an audio/voice note to Suraksha AI from WhatsApp or Files,
  * we transcribe it and analyze for scam content.
  */
-import { Audio, AVPlaybackStatus } from "expo-av";
-import * as FileSystem from "expo-file-system";
-import { PermissionsAndroid, Platform } from "react-native";
-import { analyzeWithML } from "../mlNLP";
-import { processThreatEvent } from "../alerts/threatAlertManager";
-import { SecurityAlert, AnalysisResult } from "../../types/security";
+import { Audio } from 'expo-av';
+import * as FileSystem from 'expo-file-system';
+import { PermissionsAndroid, Platform } from 'react-native';
+import { analyzeWithML } from '../mlNLP';
+import { processThreatEvent } from '../alerts/threatAlertManager';
+import { submitAudioScan } from '../api/apiClient';
+import { SecurityAlert, AnalysisResult } from '../../types/security';
 
 export type CallGuardStatus = "IDLE" | "STARTING" | "ACTIVE" | "ANALYZING" | "STOPPED" | "ERROR";
 
@@ -74,38 +75,21 @@ export async function checkMicrophonePermission(): Promise<boolean> {
   return status === "granted";
 }
 
-/** Transcribe audio using device speech recognition (on-device, free) */
+/** Transcribe audio file via the backend STT pipeline */
 async function transcribeAudioChunk(uri: string): Promise<string> {
   try {
-    // expo-speech is text-to-speech, not STT.
-    // For on-device STT on Android, we use the native Voice API via a fetch to
-    // Google's free on-device recognition where available.
-    // As a practical Expo Managed solution, we send the audio to our existing
-    // backend /api/scan/audio which handles STT + NLP server-side.
-    const formData = new FormData();
-    formData.append("audio", {
-      uri,
-      name: "chunk.m4a",
-      type: "audio/m4a",
-    } as any);
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-
-    const res = await fetch("http://localhost:4000/api/scan/audio/transcribe", {
-      method: "POST",
-      body: formData,
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-
-    if (res.ok) {
-      const data = await res.json();
-      return data.transcript || "";
-    }
-    return "";
+    // Use the shared apiClient submitAudioScan which:
+    // 1. Resolves content:// URIs to local file:// paths
+    // 2. Uses BACKEND_CANDIDATES (not hardcoded localhost)
+    // 3. Polls for async STT completion
+    const result = await submitAudioScan(
+      { uri, name: 'chunk.m4a', type: 'audio/m4a' },
+      'NO_HISTORY' // Don't persist intermediate Live Guard chunks
+    );
+    return result.inputContent || '';
   } catch {
-    return "";
+    // STT unavailable — return empty, caller handles silence
+    return '';
   }
 }
 

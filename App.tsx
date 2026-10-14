@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Modal, TouchableOpacity, Alert, BackHandler } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Modal, TouchableOpacity, Alert, BackHandler, AppState } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -77,7 +77,8 @@ type SubViewType =
   | 'THREAT_DETAIL'
   | 'AUTO_PROTECTION'
   | 'PERMISSION_ONBOARDING'
-  | 'DIAGNOSTICS';
+  | 'DIAGNOSTICS'
+  | 'INTELLIGENCE';
 
 const MainAppContent: React.FC = () => {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
@@ -120,7 +121,7 @@ const MainAppContent: React.FC = () => {
   const [clipboardAnalyzing, setClipboardAnalyzing] = useState(false);
 
   // Handler for opening ThreatDetailScreen
-  const openThreatDetail = useCallback((threatId: string, directAlert?: SecurityAlert) => {
+  const openThreatDetail = useCallback(async (threatId: string, directAlert?: SecurityAlert) => {
     if (directAlert) {
       setSelectedAlert(directAlert);
       setActiveSubView('THREAT_DETAIL');
@@ -130,24 +131,44 @@ const MainAppContent: React.FC = () => {
     if (found) {
       setSelectedAlert(found);
       setActiveSubView('THREAT_DETAIL');
-    } else {
-      // Create a fallback alert container if loading directly by threatId
-      const fallbackAlert: SecurityAlert = {
-        id: threatId,
-        title: 'Intercepted Threat Alert',
-        category: 'Automatic Scam Detection',
-        riskLevel: 'HIGH',
-        summary: 'A suspicious message was detected and analyzed by Suraksha AI.',
-        timestamp: 'Just now',
-        sourceType: 'TEXT',
-        isRead: false,
-        isReported: false,
-        evidenceSaved: false,
-      };
-      setSelectedAlert(fallbackAlert);
-      setActiveSubView('THREAT_DETAIL');
+      return;
     }
-  }, [alerts]);
+
+    // Try finding in native stored threats
+    try {
+      const nativeStored = await getNativeStoredThreats();
+      const nativeFound = nativeStored.find((a) => a.id === threatId || a.id.includes(threatId));
+      if (nativeFound) {
+        addAlert(nativeFound);
+        setSelectedAlert(nativeFound);
+        setActiveSubView('THREAT_DETAIL');
+        return;
+      }
+    } catch {}
+
+    // If alerts exist, show the newest alert
+    if (alerts.length > 0) {
+      setSelectedAlert(alerts[0]);
+      setActiveSubView('THREAT_DETAIL');
+      return;
+    }
+
+    // Fallback alert container if loading directly by threatId
+    const fallbackAlert: SecurityAlert = {
+      id: threatId,
+      title: 'WhatsApp — Threat Intercepted',
+      category: 'Automatic Scam Detection',
+      riskLevel: 'HIGH',
+      summary: 'A suspicious message was detected and analyzed by Suraksha AI.',
+      timestamp: 'Just now',
+      sourceType: 'TEXT',
+      isRead: false,
+      isReported: false,
+      evidenceSaved: false,
+    };
+    setSelectedAlert(fallbackAlert);
+    setActiveSubView('THREAT_DETAIL');
+  }, [alerts, addAlert]);
 
   // Initialize protection services when user is authenticated
   useEffect(() => {
@@ -249,6 +270,30 @@ const MainAppContent: React.FC = () => {
       }
     });
 
+    // 5. AppState listener — sync native threats when app resumes from background.
+    // The native service stores threats in SharedPreferences while the app is closed.
+    // On resume, we poll for any new ones not yet in the React store.
+    let lastAlertIds = new Set<string>();
+    const syncNativeThreatsOnResume = async () => {
+      try {
+        const nativeStored = await getNativeStoredThreats();
+        if (nativeStored && nativeStored.length > 0) {
+          nativeStored.forEach((t) => {
+            if (!lastAlertIds.has(t.id)) {
+              addAlert(t);
+              lastAlertIds.add(t.id);
+            }
+          });
+        }
+      } catch {}
+    };
+
+    const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        syncNativeThreatsOnResume();
+      }
+    });
+
     return () => {
       stopClipboardMonitor();
       if (cleanupTimer) cleanupTimer();
@@ -256,6 +301,7 @@ const MainAppContent: React.FC = () => {
       subNotif.remove();
       subLinking.remove();
       unsubscribeShared();
+      appStateSubscription.remove();
     };
   }, [isAuthenticated, addAlert, openThreatDetail]);
 
@@ -309,6 +355,7 @@ const MainAppContent: React.FC = () => {
       case 'AUTO_PROTECTION': return { title: 'Auto Protection', subtitle: 'Automatic scam monitoring' };
       case 'PERMISSION_ONBOARDING': return { title: 'Setup Protection', subtitle: 'Grant required permissions' };
       case 'DIAGNOSTICS': return { title: 'Diagnostics', subtitle: 'Native service monitor' };
+      case 'INTELLIGENCE': return { title: 'Threat Intelligence', subtitle: 'Scam types & prevention' };
       default: return { title: 'Suraksha AI', subtitle: 'Digital Safety' };
     }
   };
@@ -517,6 +564,8 @@ const MainAppContent: React.FC = () => {
             />
           ) : activeSubView === 'PERMISSION_ONBOARDING' ? (
             <PermissionOnboardingScreen onComplete={() => setActiveSubView('NONE')} />
+          ) : activeSubView === 'INTELLIGENCE' ? (
+            <IntelligenceScreen onBack={() => setActiveSubView('NONE')} />
           ) : activeTab === 'home' ? (
             <HomeScreen
               onOpenScanType={handleOpenScanType}
@@ -527,6 +576,7 @@ const MainAppContent: React.FC = () => {
               onOpenVault={() => setActiveSubView('VAULT')}
               onOpenFamily={() => setActiveSubView('FAMILY')}
               onOpenAssistant={() => setActiveSubView('ASSISTANT')}
+              onOpenAutoProtection={() => setActiveSubView('AUTO_PROTECTION')}
             />
           ) : activeTab === 'scan' ? (
             latestScanResult ? (
@@ -548,7 +598,10 @@ const MainAppContent: React.FC = () => {
           ) : activeTab === 'sos' ? (
             <SOSScreen onBack={() => setActiveTab('home')} />
           ) : activeTab === 'intel' ? (
-            <IntelligenceScreen />
+            <AlertsScreen
+              onViewDetails={handleViewAlertDetails}
+              onOpenIntelligence={() => setActiveSubView('INTELLIGENCE')}
+            />
           ) : activeTab === 'hub' ? (
             <SettingsScreen
               onOpenFamily={() => setActiveSubView('FAMILY')}

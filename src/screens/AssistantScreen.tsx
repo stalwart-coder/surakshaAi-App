@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
+  FlatList,
   TextInput,
   TouchableOpacity,
   Linking,
@@ -11,6 +11,7 @@ import {
   Platform,
   ActivityIndicator,
   Alert,
+  SafeAreaView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { sendAssistantMessage, fetchAssistantHistory, clearAssistantHistory } from '../services/api/apiClient';
@@ -50,6 +51,7 @@ export const AssistantScreen: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const flatListRef = useRef<FlatList>(null);
 
   useEffect(() => {
     (async () => {
@@ -71,6 +73,15 @@ export const AssistantScreen: React.FC = () => {
       } catch (e) {}
     })();
   }, []);
+
+  // Auto-scroll to bottom whenever messages change
+  useEffect(() => {
+    if (messages.length > 0) {
+      setTimeout(() => {
+        flatListRef.current?.scrollToEnd({ animated: true });
+      }, 80);
+    }
+  }, [messages, isTyping]);
 
   const handleSend = async (userQuery: string) => {
     if (!userQuery.trim()) return;
@@ -134,172 +145,195 @@ export const AssistantScreen: React.FC = () => {
     Linking.openURL(`tel:${num}`);
   };
 
-  return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={[styles.container, { backgroundColor: colors.background }]}
-    >
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <View style={[styles.botIcon, { backgroundColor: colors.primaryMuted, borderColor: colors.primary }]}>
-            <Ionicons name="sparkles" size={18} color={colors.primaryLight} />
-          </View>
-          <View>
-            <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Suraksha AI Assistant</Text>
-            <Text style={[TYPOGRAPHY.bodyRegular, { color: colors.textSecondary, marginTop: 2 }]}>
-              Real-time scam guidance & anti-extortion triage
-            </Text>
-          </View>
-        </View>
-
-        <TouchableOpacity onPress={handleClear}>
-          <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Messages */}
-      <ScrollView contentContainerStyle={styles.messagesContainer} showsVerticalScrollIndicator={false}>
-        {messages.map((msg) => {
-          const isUser = msg.sender === 'user';
-          return (
-            <View
-              key={msg.id}
-              style={[
-                styles.messageBubble,
-                {
-                  alignSelf: isUser ? 'flex-end' : 'flex-start',
-                  backgroundColor: isUser ? colors.primary : colors.card,
-                  borderColor: isUser ? colors.primaryHover : colors.border,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  TYPOGRAPHY.bodyRegular,
-                  { color: isUser ? '#ffffff' : colors.text },
-                ]}
-              >
-                {msg.text}
-              </Text>
-
-              {/* Action Steps Pill List */}
-              {msg.actionSteps && msg.actionSteps.length > 0 && (
-                <View
-                  style={[
-                    styles.actionStepsCard,
-                    {
-                      backgroundColor: msg.isUrgent ? colors.dangerSurface : colors.surface,
-                      borderColor: msg.isUrgent ? colors.danger : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      TYPOGRAPHY.sectionTitle,
-                      { color: msg.isUrgent ? colors.danger : colors.primaryLight, marginBottom: 4 },
-                    ]}
-                  >
-                    {msg.isUrgent ? '🛑 IMMEDIATE ACTION REQUIRED:' : 'RECOMMENDED NEXT STEPS:'}
-                  </Text>
-                  {msg.actionSteps.map((st, idx) => (
-                    <Text
-                      key={idx}
-                      style={[
-                        TYPOGRAPHY.subTextMedium,
-                        { color: msg.isUrgent ? colors.text : colors.textSecondary, marginBottom: 2 },
-                      ]}
-                    >
-                      {st}
-                    </Text>
-                  ))}
-                </View>
-              )}
-
-              {/* Helpline Quick Dialer */}
-              {msg.recommendedHelpline && (
-                <TouchableOpacity
-                  onPress={() => dialHelpline(msg.recommendedHelpline!)}
-                  style={[styles.helplineBtn, { backgroundColor: colors.danger }]}
-                >
-                  <Ionicons name="call" size={12} color="#ffffff" style={{ marginRight: 4 }} />
-                  <Text style={[TYPOGRAPHY.caption, { color: '#ffffff', fontWeight: '800' }]}>
-                    Call {msg.recommendedHelpline} Helpline Now
-                  </Text>
-                </TouchableOpacity>
-              )}
-
-              <Text style={[TYPOGRAPHY.caption, { color: isUser ? '#d1fae5' : colors.textMuted, marginTop: 4, textAlign: 'right' }]}>
-                {msg.timestamp}
-              </Text>
-            </View>
-          );
-        })}
-
-        {isTyping && (
-          <View style={[styles.typingBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <ActivityIndicator size="small" color={colors.primaryLight} style={{ marginRight: 6 }} />
-            <Text style={[TYPOGRAPHY.caption, { color: colors.primaryLight, fontStyle: 'italic' }]}>
-              SurakshaNLP Backend is processing anti-extortion checks...
-            </Text>
-          </View>
-        )}
-      </ScrollView>
-
-      {/* Suggestion Pills */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sugScroll}>
-        {SUGGESTIONS.map((sug, i) => (
-          <TouchableOpacity
-            key={i}
-            onPress={() => handleSend(sug)}
-            style={[styles.sugPill, { backgroundColor: colors.card, borderColor: colors.border }]}
-          >
-            <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]} numberOfLines={1}>
-              {sug}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
-      {/* Input Bar */}
-      <View style={[styles.inputBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <TextInput
-          value={inputText}
-          onChangeText={setInputText}
-          placeholder="Ask safety assistant what to do..."
-          placeholderTextColor={colors.inputPlaceholder}
-          style={[styles.inputField, { color: colors.inputText }]}
-        />
-        <TouchableOpacity
-          onPress={() => handleSend(inputText)}
-          disabled={!inputText.trim()}
+  const renderMessage = ({ item: msg }: { item: ChatMessage }) => {
+    const isUser = msg.sender === 'user';
+    return (
+      <View
+        style={[
+          styles.messageBubble,
+          {
+            alignSelf: isUser ? 'flex-end' : 'flex-start',
+            backgroundColor: isUser ? colors.primary : colors.card,
+            borderColor: isUser ? colors.primaryHover : colors.border,
+          },
+        ]}
+      >
+        <Text
           style={[
-            styles.sendBtn,
-            {
-              backgroundColor: colors.primary,
-              opacity: inputText.trim() ? 1 : 0.5,
-            },
+            TYPOGRAPHY.bodyRegular,
+            { color: isUser ? '#ffffff' : colors.text },
           ]}
         >
-          <Ionicons name="send" size={16} color="#ffffff" />
-        </TouchableOpacity>
+          {msg.text}
+        </Text>
+
+        {/* Action Steps Pill List */}
+        {msg.actionSteps && msg.actionSteps.length > 0 && (
+          <View
+            style={[
+              styles.actionStepsCard,
+              {
+                backgroundColor: msg.isUrgent ? colors.dangerSurface : colors.surface,
+                borderColor: msg.isUrgent ? colors.danger : colors.border,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                TYPOGRAPHY.sectionTitle,
+                { color: msg.isUrgent ? colors.danger : colors.primaryLight, marginBottom: 4 },
+              ]}
+            >
+              {msg.isUrgent ? '🛑 IMMEDIATE ACTION REQUIRED:' : 'RECOMMENDED NEXT STEPS:'}
+            </Text>
+            {msg.actionSteps.map((st, idx) => (
+              <Text
+                key={idx}
+                style={[
+                  TYPOGRAPHY.subTextMedium,
+                  { color: msg.isUrgent ? colors.text : colors.textSecondary, marginBottom: 2 },
+                ]}
+              >
+                {st}
+              </Text>
+            ))}
+          </View>
+        )}
+
+        {/* Helpline Quick Dialer */}
+        {msg.recommendedHelpline && (
+          <TouchableOpacity
+            onPress={() => dialHelpline(msg.recommendedHelpline!)}
+            style={[styles.helplineBtn, { backgroundColor: colors.danger }]}
+          >
+            <Ionicons name="call" size={12} color="#ffffff" style={{ marginRight: 4 }} />
+            <Text style={[TYPOGRAPHY.caption, { color: '#ffffff', fontWeight: '800' }]}>
+              Call {msg.recommendedHelpline} Helpline Now
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        <Text style={[TYPOGRAPHY.caption, { color: isUser ? '#d1fae5' : colors.textMuted, marginTop: 4, textAlign: 'right' }]}>
+          {msg.timestamp}
+        </Text>
       </View>
-    </KeyboardAvoidingView>
+    );
+  };
+
+  return (
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.kavContainer}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+      >
+        {/* Header */}
+        <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <View style={styles.titleRow}>
+            <View style={[styles.botIcon, { backgroundColor: colors.primaryMuted, borderColor: colors.primary }]}>
+              <Ionicons name="sparkles" size={18} color={colors.primaryLight} />
+            </View>
+            <View>
+              <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Suraksha AI Assistant</Text>
+              <Text style={[TYPOGRAPHY.bodyRegular, { color: colors.textSecondary, marginTop: 2 }]}>
+                Real-time scam guidance & anti-extortion triage
+              </Text>
+            </View>
+          </View>
+
+          <TouchableOpacity onPress={handleClear} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Messages List — flex:1 so it takes all available space between header and input */}
+        <FlatList
+          ref={flatListRef}
+          data={messages}
+          keyExtractor={(item) => item.id}
+          renderItem={renderMessage}
+          contentContainerStyle={styles.messagesContainer}
+          showsVerticalScrollIndicator={false}
+          ListFooterComponent={
+            isTyping ? (
+              <View style={[styles.typingBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <ActivityIndicator size="small" color={colors.primaryLight} style={{ marginRight: 6 }} />
+                <Text style={[TYPOGRAPHY.caption, { color: colors.primaryLight, fontStyle: 'italic' }]}>
+                  Suraksha AI is processing anti-extortion checks...
+                </Text>
+              </View>
+            ) : null
+          }
+          onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
+          style={styles.flatList}
+        />
+
+        {/* Suggestion Pills */}
+        <FlatList
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          data={SUGGESTIONS}
+          keyExtractor={(_, i) => `sug-${i}`}
+          renderItem={({ item: sug }) => (
+            <TouchableOpacity
+              onPress={() => handleSend(sug)}
+              style={[styles.sugPill, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]} numberOfLines={1}>
+                {sug}
+              </Text>
+            </TouchableOpacity>
+          )}
+          style={styles.sugScroll}
+          contentContainerStyle={{ paddingHorizontal: SPACING.lg }}
+        />
+
+        {/* Input Bar — always pinned above keyboard */}
+        <View style={[styles.inputBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <TextInput
+            value={inputText}
+            onChangeText={setInputText}
+            placeholder="Ask safety assistant what to do..."
+            placeholderTextColor={colors.inputPlaceholder}
+            style={[styles.inputField, { color: colors.inputText }]}
+            onSubmitEditing={() => handleSend(inputText)}
+            returnKeyType="send"
+            multiline={false}
+          />
+          <TouchableOpacity
+            onPress={() => handleSend(inputText)}
+            disabled={!inputText.trim()}
+            style={[
+              styles.sendBtn,
+              {
+                backgroundColor: colors.primary,
+                opacity: inputText.trim() ? 1 : 0.5,
+              },
+            ]}
+          >
+            <Ionicons name="send" size={16} color="#ffffff" />
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
-    paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.md,
-    paddingBottom: 100,
+  },
+  kavContainer: {
+    flex: 1,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: SPACING.xs,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.sm,
+    borderBottomWidth: 1,
   },
   titleRow: {
     flexDirection: 'row',
@@ -314,7 +348,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1.5,
   },
+  flatList: {
+    flex: 1,
+  },
   messagesContainer: {
+    paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.sm,
     gap: SPACING.sm,
   },
@@ -346,9 +384,11 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     borderWidth: 1,
     alignSelf: 'flex-start',
+    marginHorizontal: SPACING.lg,
+    marginBottom: SPACING.sm,
   },
   sugScroll: {
-    maxHeight: 38,
+    maxHeight: 42,
     marginVertical: SPACING.xs,
   },
   sugPill: {
@@ -362,10 +402,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: RADIUS.lg,
+    marginHorizontal: SPACING.lg,
+    marginBottom: SPACING.md,
     paddingHorizontal: SPACING.sm,
     paddingVertical: 4,
     borderWidth: 1,
-    marginTop: 4,
     minHeight: TOUCH_TARGET.minHeight,
   },
   inputField: {

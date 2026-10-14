@@ -85,6 +85,71 @@ export async function getNativeDiagnostics(): Promise<NativeDiagnostics | null> 
 }
 
 /**
+ * Normalizes raw Kotlin threat JSON into a strongly-typed SecurityAlert
+ */
+export function normalizeNativeThreat(raw: any): SecurityAlert {
+  if (!raw) {
+    return {
+      id: `threat_${Date.now()}`,
+      title: 'Scam Threat Alert',
+      category: 'Automatic Scam Detection',
+      riskLevel: 'HIGH',
+      summary: 'A suspicious message was intercepted and flagged.',
+      timestamp: 'Just now',
+      sourceType: 'TEXT',
+      isRead: false,
+      isReported: false,
+      evidenceSaved: false,
+    };
+  }
+
+  const sourceApp = raw.source || raw.sourceName || 'WhatsApp';
+  const sender = raw.sender || raw.sourceName || 'Unknown Contact';
+  const scamCat = raw.scamCategory || raw.category || 'Suspicious Threat';
+  const expl = raw.explanation || raw.summary || 'Detected suspicious message keywords.';
+  const risk = (raw.riskLevel || 'HIGH') as any;
+  const inputMessage = raw.inputContent || raw.message || expl;
+
+  return {
+    ...raw,
+    id: raw.id || `threat_${Date.now()}`,
+    title: raw.title || `${sourceApp} — ${sender}`,
+    category: scamCat,
+    riskLevel: risk,
+    summary: expl,
+    timestamp: raw.timestamp || 'Just now',
+    sourceType: (raw.inputType || raw.sourceType || 'TEXT') as any,
+    isRead: raw.isRead ?? false,
+    isReported: raw.isReported ?? false,
+    evidenceSaved: raw.evidenceSaved ?? false,
+    sourceName: sender,
+    inputContent: inputMessage,
+    analysisResult: raw.analysisResult || {
+      id: raw.id || `analysis_${Date.now()}`,
+      timestamp: raw.timestamp || 'Just now',
+      type: 'TEXT',
+      inputContent: inputMessage,
+      riskScore: raw.riskScore || (risk === 'CRITICAL' ? 95 : risk === 'HIGH' ? 85 : 65),
+      riskLevel: risk,
+      scamCategory: scamCat,
+      categoryDescription: expl,
+      isScam: true,
+      detectedLanguages: [],
+      manipulationTactics: [],
+      reasons: [],
+      immediateAction: raw.immediateAction || 'Do not click links or share credentials.',
+      stepByStepPlaybook: [
+        'Do not forward or reply to this message.',
+        'Never share OTP or UPI PIN.',
+        'Verify via official channels only.',
+      ],
+      safeToRespond: false,
+      explanation: expl,
+    },
+  };
+}
+
+/**
  * Retrieves stored threats captured by the native background service
  */
 export async function getNativeStoredThreats(): Promise<SecurityAlert[]> {
@@ -95,7 +160,8 @@ export async function getNativeStoredThreats(): Promise<SecurityAlert[]> {
     const rawJson = await SurakshaNotificationModule.getStoredThreats();
     if (!rawJson) return [];
     const parsed = JSON.parse(rawJson);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(normalizeNativeThreat);
   } catch {
     return [];
   }
@@ -149,8 +215,9 @@ export function subscribeToNativeThreats(
   const sub = eventEmitter.addListener("onThreatDetected", (event: { threatJson: string }) => {
     try {
       if (event?.threatJson) {
-        const threat: SecurityAlert = JSON.parse(event.threatJson);
-        callback(threat);
+        const rawThreat = JSON.parse(event.threatJson);
+        const normalized = normalizeNativeThreat(rawThreat);
+        callback(normalized);
       }
     } catch {}
   });

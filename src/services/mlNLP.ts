@@ -1,9 +1,23 @@
-import { ML_API_BASE_URL, USE_ML_MODEL } from '../constants/config';
 import { AnalysisResult, RiskLevel, ScanType, AnalysisReason, ManipulationTactic } from '../types/security';
 import { analyzeWithSurakshaNLP, heuristicScan } from './ai/surakshaNLP';
 import { detectLanguages } from './ai/languageDetector';
 import { evaluateManipulationTactics } from './ai/socialEngineering';
 import { SCAM_RULES } from '../constants/threatPatterns';
+
+const CONFIG_URL = "https://raw.githubusercontent.com/stalwart-coder/suraksha-config/main/api_config.json";
+
+async function getApiUrl(): Promise<string | null> {
+  try {
+    const res = await fetch(CONFIG_URL + "?t=" + Date.now());
+    const data = await res.json();
+    if (data.active && data.url) {
+      return data.url;
+    }
+    return null;
+  } catch {
+    return null; // fallback to heuristic
+  }
+}
 
 export interface MLPredictResponse {
   risk_level: string; // "HIGH" | "SUSPICIOUS" | "SAFE" | "CRITICAL" | "LOW"
@@ -135,17 +149,23 @@ export async function analyzeWithML(
     return heuristicScan(input, type, metadata);
   }
 
-  // If ML is disabled in config, immediately run offline heuristic
-  if (!USE_ML_MODEL) {
-    const result = await heuristicScan(cleanInput, type, metadata);
-    return { ...result, source: 'offline_heuristic' };
-  }
-
   try {
+    const apiUrl = await getApiUrl();
+    if (!apiUrl) {
+      const fallbackResult = await heuristicScan(cleanInput, type, metadata);
+      return {
+        ...fallbackResult,
+        source: 'offline_heuristic',
+        modelVersion: 'SurakshaNLP-Heuristic-v2.0 (Offline Fallback)',
+      };
+    }
+
+    const endpoint = apiUrl.endsWith('/predict') ? apiUrl : `${apiUrl.replace(/\/+$/, '')}/predict`;
+
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 4000); // 4 seconds timeout
 
-    const response = await fetch(`${ML_API_BASE_URL}/predict`, {
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

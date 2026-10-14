@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthUser, validateEmail, validateIndianPhone } from '../services/auth/authService';
 import { setAuthToken } from '../services/api/apiClient';
 
@@ -16,46 +17,59 @@ interface AuthContextType {
   resetPasswordRequest: (email: string) => Promise<{ success: boolean; message: string }>;
 }
 
-const STORAGE_AUTH_KEY = 'suraksha_auth_user';
-const STORAGE_TOKEN_KEY = 'suraksha_auth_token';
+const STORAGE_AUTH_KEY = 'suraksha_auth_user_v2';
+const STORAGE_TOKEN_KEY = 'suraksha_auth_token_v2';
+
+const DEFAULT_ACTIVE_USER: AuthUser = {
+  id: 'usr_active_default',
+  name: 'Protected User',
+  authMethod: 'GUEST',
+  isVerified: true,
+  biometricEnabled: false,
+  createdAt: new Date().toISOString(),
+};
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(DEFAULT_ACTIVE_USER);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Restore stored session
+  // Restore stored session from AsyncStorage
   useEffect(() => {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        const rawUser = localStorage.getItem(STORAGE_AUTH_KEY);
-        const rawToken = localStorage.getItem(STORAGE_TOKEN_KEY);
+    (async () => {
+      try {
+        const [rawUser, rawToken] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_AUTH_KEY),
+          AsyncStorage.getItem(STORAGE_TOKEN_KEY),
+        ]);
         if (rawUser) {
-          const parsed = JSON.parse(rawUser);
+          const parsed: AuthUser = JSON.parse(rawUser);
           setUser(parsed);
           setAuthToken(rawToken, parsed.id);
+        } else {
+          setUser(DEFAULT_ACTIVE_USER);
+          setAuthToken(null, DEFAULT_ACTIVE_USER.id);
         }
+      } catch (e) {
+        setUser(DEFAULT_ACTIVE_USER);
+      } finally {
+        setIsLoading(false);
       }
-    } catch (e) {
-      console.warn('Failed to restore auth session', e);
-    } finally {
-      setIsLoading(false);
-    }
+    })();
   }, []);
 
-  const saveSession = (newUser: AuthUser | null, token: string | null = null) => {
-    setUser(newUser);
-    setAuthToken(token, newUser ? newUser.id : 'guest_user');
+  const saveSession = async (newUser: AuthUser | null, token: string | null = null) => {
+    const finalUser = newUser || DEFAULT_ACTIVE_USER;
+    setUser(finalUser);
+    setAuthToken(token, finalUser.id);
     try {
-      if (typeof localStorage !== 'undefined') {
-        if (newUser) {
-          localStorage.setItem(STORAGE_AUTH_KEY, JSON.stringify(newUser));
-          if (token) localStorage.setItem(STORAGE_TOKEN_KEY, token);
-        } else {
-          localStorage.removeItem(STORAGE_AUTH_KEY);
-          localStorage.removeItem(STORAGE_TOKEN_KEY);
-        }
+      if (newUser) {
+        await AsyncStorage.setItem(STORAGE_AUTH_KEY, JSON.stringify(newUser));
+        if (token) await AsyncStorage.setItem(STORAGE_TOKEN_KEY, token);
+      } else {
+        await AsyncStorage.removeItem(STORAGE_AUTH_KEY);
+        await AsyncStorage.removeItem(STORAGE_TOKEN_KEY);
       }
     } catch (e) {}
   };

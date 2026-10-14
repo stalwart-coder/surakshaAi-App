@@ -204,11 +204,14 @@ class SurakshaNotificationListenerService : NotificationListenerService() {
             lastAnalysisTimestamp = System.currentTimeMillis()
             var analysisJson: JSONObject? = null
 
-            // Try contacting local/production backend endpoints
-            val backendEndpoints = listOf(
-                "http://10.0.2.2:4000/api/scan/text",
-                "http://localhost:4000/api/scan/text",
-                "http://192.168.29.111:4000/api/scan/text"
+            // Try production backend first, then emulator loopback
+            // Set SURAKSHA_PRODUCTION_URL to your deployed backend URL.
+            // On a physical device without a deployed server, all attempts fail
+            // and the heuristic runLocalOfflineNLP() is used instead — this is correct.
+            val productionUrl = "" // e.g. "https://suraksha-ai.railway.app/api/scan/text"
+            val backendEndpoints = listOfNotNull(
+                productionUrl.takeIf { it.isNotEmpty() },
+                "http://10.0.2.2:4000/api/scan/text" // Android emulator loopback
             )
 
             for (endpointUrl in backendEndpoints) {

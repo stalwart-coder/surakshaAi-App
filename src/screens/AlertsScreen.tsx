@@ -8,11 +8,17 @@ import { RADIUS, SPACING } from '../theme/tokens';
 import { ThreatCardNative } from '../components/native/ThreatCardNative';
 import { SecurityAlert } from '../types/security';
 
-export const AlertsScreen: React.FC<{ onViewDetails: (alert: SecurityAlert) => void }> = ({
+interface AlertsScreenProps {
+  onViewDetails: (alert: SecurityAlert) => void;
+  onOpenIntelligence?: () => void;
+}
+
+export const AlertsScreen: React.FC<AlertsScreenProps> = ({
   onViewDetails,
+  onOpenIntelligence,
 }) => {
-  const { alerts } = useSecurity();
-  const { colors } = useTheme();
+  const { alerts, dailyStats } = useSecurity();
+  const { colors, isDark } = useTheme();
   const [filterRisk, setFilterRisk] = useState<string>('ALL');
 
   const filteredAlerts = alerts.filter((alert) => {
@@ -26,10 +32,25 @@ export const AlertsScreen: React.FC<{ onViewDetails: (alert: SecurityAlert) => v
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.header}>
-        <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Security Alert Center</Text>
-        <Text style={[TYPOGRAPHY.bodyRegular, { color: colors.textSecondary, marginTop: 2 }]}>
-          Chronological log of intercepted threat signals
-        </Text>
+        <View style={styles.titleRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Security Alert Center</Text>
+            <Text style={[TYPOGRAPHY.bodyRegular, { color: colors.textSecondary, marginTop: 2 }]}>
+              {alerts.length} threat signal{alerts.length === 1 ? '' : 's'} intercepted & isolated
+            </Text>
+          </View>
+          {onOpenIntelligence && (
+            <TouchableOpacity
+              onPress={onOpenIntelligence}
+              style={[styles.intelBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              <Ionicons name="book-outline" size={14} color={colors.primaryLight} style={{ marginRight: 4 }} />
+              <Text style={[TYPOGRAPHY.caption, { color: colors.primaryLight, fontWeight: '700' }]}>
+                Knowledge DB
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {/* Filter Chips */}
@@ -69,12 +90,12 @@ export const AlertsScreen: React.FC<{ onViewDetails: (alert: SecurityAlert) => v
           ))
         ) : (
           <View style={styles.emptyBox}>
-            <Ionicons name="shield-checkmark" size={42} color={colors.success} style={{ opacity: 0.6 }} />
+            <Ionicons name="shield-checkmark" size={48} color={colors.success} style={{ opacity: 0.7 }} />
             <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text, marginTop: SPACING.sm }]}>
-              No matching alerts
+              No threats currently logged
             </Text>
-            <Text style={[TYPOGRAPHY.subText, { color: colors.textMuted, marginTop: 2 }]}>
-              Your perimeter is safe and clear.
+            <Text style={[TYPOGRAPHY.subText, { color: colors.textMuted, marginTop: 4, textAlign: 'center' }]}>
+              Automatic background protection is monitoring your WhatsApp, Telegram, and SMS.
             </Text>
           </View>
         )}
@@ -92,6 +113,19 @@ const styles = StyleSheet.create({
   header: {
     marginBottom: SPACING.xs,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  intelBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 6,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+  },
   chipsRow: {
     flexDirection: 'row',
     gap: SPACING.xs,
@@ -108,6 +142,7 @@ const styles = StyleSheet.create({
   },
   emptyBox: {
     paddingVertical: 60,
+    paddingHorizontal: SPACING.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },

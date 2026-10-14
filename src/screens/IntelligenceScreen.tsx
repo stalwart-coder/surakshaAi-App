@@ -7,7 +7,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING, TOUCH_TARGET } from '../theme/tokens';
 
-export const IntelligenceScreen: React.FC = () => {
+export const IntelligenceScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const { language } = useSecurity();
   const { colors } = useTheme();
   const [searchQuery, setSearchQuery] = useState('');
@@ -33,6 +33,12 @@ export const IntelligenceScreen: React.FC = () => {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.header}>
+        {onBack && (
+          <TouchableOpacity onPress={onBack} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+            <Ionicons name="arrow-back" size={18} color={colors.primaryLight} style={{ marginRight: 4 }} />
+            <Text style={{ color: colors.primaryLight, fontSize: 13, fontWeight: '700' }}>Back to Alerts</Text>
+          </TouchableOpacity>
+        )}
         <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Cyber Threat Intelligence</Text>
         <Text style={[TYPOGRAPHY.bodyRegular, { color: colors.textSecondary, marginTop: 2 }]}>
           Modus operandi, warning signs & official advisories

@@ -27,6 +27,7 @@ interface HomeScreenProps {
   onOpenVault?: () => void;
   onOpenFamily?: () => void;
   onOpenAssistant?: () => void;
+  onOpenAutoProtection?: () => void;
 }
 
 const RAPID_SCAM_CHECKLIST = [
@@ -52,6 +53,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenVault,
   onOpenFamily,
   onOpenAssistant,
+  onOpenAutoProtection,
 }) => {
   const insets = useSafeAreaInsets();
   const { t, alerts, protectionActive, toggleProtection, dailyStats } = useSecurity();
@@ -161,8 +163,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           activeOpacity={0.85}
           style={[styles.primaryActionBtn, { backgroundColor: colors.primary }]}
         >
-          <Ionicons name="scan" size={18} color="#ffffff" />
-          <Text style={styles.primaryActionBtnText}>Scan Something</Text>
+          <Ionicons name="share-social" size={18} color="#ffffff" />
+          <Text style={styles.primaryActionBtnText}>Share &amp; Scan with AI</Text>
           <Ionicons name="arrow-forward" size={16} color="#ffffff" style={{ marginLeft: 4 }} />
         </TouchableOpacity>
       </View>
@@ -291,14 +293,36 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </View>
       )}
 
-      {/* ── 3. AI Scanner Grid ── */}
+      {/* ── 3. Detection Flow Cards ── */}
       <View style={styles.sectionHeaderRow}>
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>Check for Scam</Text>
-        <Text style={[styles.sectionSubtitle, { color: colors.textMuted }]}>Instant Analysis</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>How to Protect Yourself</Text>
+        <Text style={[styles.sectionSubtitle, { color: colors.textMuted }]}>Two Simple Ways</Text>
       </View>
 
       <View style={styles.scannerGrid}>
-        {/* Card 1: Message Scan */}
+        {/* Card 1: Auto Protection */}
+        <TouchableOpacity
+          onPress={() => onOpenAutoProtection?.()}
+          activeOpacity={0.75}
+          style={[
+            styles.scannerCard,
+            {
+              backgroundColor: isDark ? '#0f172a' : '#ffffff',
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <View style={[styles.scannerIconWrap, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
+            <Ionicons name="shield-checkmark" size={20} color="#10b981" />
+          </View>
+          <Text style={[styles.scannerTitle, { color: colors.text }]}>Auto Protection</Text>
+          <Text style={[styles.scannerDesc, { color: colors.textSecondary }]}>
+            Suraksha AI monitors WhatsApp, Telegram &amp; SMS in the background
+          </Text>
+          <Ionicons name="arrow-forward" size={14} color="#10b981" style={styles.cardArrow} />
+        </TouchableOpacity>
+
+        {/* Card 2: Share to Scan */}
         <TouchableOpacity
           onPress={() => onOpenScanType('TEXT')}
           activeOpacity={0.75}
@@ -310,36 +334,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             },
           ]}
         >
-          <View style={[styles.scannerIconWrap, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
-            <Ionicons name="chatbubble-ellipses" size={20} color="#10b981" />
+          <View style={[styles.scannerIconWrap, { backgroundColor: 'rgba(79, 70, 229, 0.12)' }]}>
+            <Ionicons name="share-social" size={20} color="#4f46e5" />
           </View>
-          <Text style={[styles.scannerTitle, { color: colors.text }]}>Message Scan</Text>
+          <Text style={[styles.scannerTitle, { color: colors.text }]}>Share to Scan</Text>
           <Text style={[styles.scannerDesc, { color: colors.textSecondary }]}>
-            Check suspicious SMS or WhatsApp messages
+            Share any message, link, image or audio from another app
           </Text>
-          <Ionicons name="arrow-forward" size={14} color="#10b981" style={styles.cardArrow} />
-        </TouchableOpacity>
-
-        {/* Card 2: Link Check */}
-        <TouchableOpacity
-          onPress={() => onOpenScanType('LINK')}
-          activeOpacity={0.75}
-          style={[
-            styles.scannerCard,
-            {
-              backgroundColor: isDark ? '#0f172a' : '#ffffff',
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <View style={[styles.scannerIconWrap, { backgroundColor: 'rgba(56, 189, 248, 0.12)' }]}>
-            <Ionicons name="link" size={20} color="#38bdf8" />
-          </View>
-          <Text style={[styles.scannerTitle, { color: colors.text }]}>Link Check</Text>
-          <Text style={[styles.scannerDesc, { color: colors.textSecondary }]}>
-            Find out if a website or link looks dangerous
-          </Text>
-          <Ionicons name="arrow-forward" size={14} color="#38bdf8" style={styles.cardArrow} />
+          <Ionicons name="arrow-forward" size={14} color="#4f46e5" style={styles.cardArrow} />
         </TouchableOpacity>
 
         {/* Card 3: Image Scan */}
@@ -357,14 +359,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <View style={[styles.scannerIconWrap, { backgroundColor: 'rgba(168, 85, 247, 0.12)' }]}>
             <Ionicons name="image" size={20} color="#a855f7" />
           </View>
-          <Text style={[styles.scannerTitle, { color: colors.text }]}>Image Scan</Text>
+          <Text style={[styles.scannerTitle, { color: colors.text }]}>Scan Screenshot</Text>
           <Text style={[styles.scannerDesc, { color: colors.textSecondary }]}>
-            Check screenshots, notices or suspicious documents
+            Pick a screenshot or photo to analyze for scam content
           </Text>
           <Ionicons name="arrow-forward" size={14} color="#a855f7" style={styles.cardArrow} />
         </TouchableOpacity>
 
-        {/* Card 4: Call Analysis */}
+        {/* Card 4: Audio Analysis */}
         <TouchableOpacity
           onPress={() => onOpenScanType('CALL_GUARD')}
           activeOpacity={0.75}
@@ -379,13 +381,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <View style={[styles.scannerIconWrap, { backgroundColor: 'rgba(244, 63, 94, 0.12)' }]}>
             <Ionicons name="mic" size={20} color="#f43f5e" />
           </View>
-          <Text style={[styles.scannerTitle, { color: colors.text }]}>Call Analysis</Text>
+          <Text style={[styles.scannerTitle, { color: colors.text }]}>Audio Analysis</Text>
           <Text style={[styles.scannerDesc, { color: colors.textSecondary }]}>
-            Analyze suspicious call recordings
+            Share a call recording to detect extortion or scam patterns
           </Text>
           <Ionicons name="arrow-forward" size={14} color="#f43f5e" style={styles.cardArrow} />
         </TouchableOpacity>
       </View>
+
 
       {/* ── 4. Scam Call Check Feature ── */}
       <TouchableOpacity

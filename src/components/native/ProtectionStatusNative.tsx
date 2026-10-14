@@ -48,7 +48,7 @@ export const ProtectionStatusNative: React.FC = () => {
             <Text style={[TYPOGRAPHY.subText, { color: colors.textMuted, marginTop: 2 }]}>
               {protectionActive
                 ? t.protectionStatusDesc
-                : 'Manual scanning only. Tap toggle to activate active heuristics.'}
+                : 'Protection paused. Tap switch to activate automatic background heuristics.'}
             </Text>
           </View>
         </View>

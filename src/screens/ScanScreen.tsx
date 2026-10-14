@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,21 +8,32 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  Image,
-  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { ScanType, AnalysisResult } from '../types/security';
-import { SharedIncomingContent } from '../services/native/notificationListenerModule';
+import {
+  SharedIncomingContent,
+  isNotificationAccessGranted,
+  openNotificationAccessSettings,
+} from '../services/native/notificationListenerModule';
 import { useSecurity } from '../store/securityStore';
 import { useTheme } from '../theme/ThemeContext';
-import { RADIUS, SPACING, TOUCH_TARGET } from '../theme/tokens';
-import { DEMO_PRESET_SCENARIOS, DEMO_PRESET_LINKS } from '../constants/scamDatabase';
-import { submitTextScan, submitLinkScan, submitImageScan, submitAudioScan, lookupPhone, lookupUpi } from '../services/api/apiClient';
-import { startCallGuard, stopCallGuard, isCallGuardActive, CallGuardStatus } from '../services/audio/callGuardService';
+import { RADIUS, SPACING } from '../theme/tokens';
+import {
+  submitTextScan,
+  submitLinkScan,
+  submitImageScan,
+  submitAudioScan,
+  lookupPhone,
+} from '../services/api/apiClient';
+import {
+  startCallGuard,
+  stopCallGuard,
+  isCallGuardActive,
+  CallGuardStatus,
+} from '../services/audio/callGuardService';
 
 interface ScanScreenProps {
   initialType?: ScanType;
@@ -30,28 +41,21 @@ interface ScanScreenProps {
   onScanComplete: (result: AnalysisResult) => void;
 }
 
-export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sharedContent, onScanComplete }) => {
+export const ScanScreen: React.FC<ScanScreenProps> = ({
+  initialType = 'TEXT',
+  sharedContent,
+  onScanComplete,
+}) => {
   const { incrementScanStats } = useSecurity();
   const { colors, isDark } = useTheme();
 
-  const [activeType, setActiveType] = useState<ScanType>(initialType);
+  const [activeVector, setActiveVector] = useState<'TEXT' | 'LINK' | 'IMAGE' | 'AUDIO' | 'PHONE'>(
+    initialType === 'SCREENSHOT' ? 'IMAGE' : initialType === 'CALL_GUARD' ? 'AUDIO' : initialType === 'PHONE' ? 'PHONE' : initialType === 'LINK' ? 'LINK' : 'TEXT'
+  );
   const [isScanning, setIsScanning] = useState(false);
   const [currentStepMessage, setCurrentStepMessage] = useState('Initializing AI heuristics...');
   const [progressPercent, setProgressPercent] = useState(0);
-
-  // Privacy choice state
-  const [privacyChoice, setPrivacyChoice] = useState<'SAVE_HISTORY' | 'DELETE_AFTER_PROCESS' | 'SAVE_VAULT'>('SAVE_HISTORY');
-
-  // Text Scanner State
-  const [textInput, setTextInput] = useState('');
-
-  // Link Scanner State
-  const [urlInput, setUrlInput] = useState('');
-
-  // Image / OCR State
-  const [selectedImageUri, setSelectedImageUri] = useState<string | null>(null);
-  const [selectedImageName, setSelectedImageName] = useState<string>('');
-  const [ocrEditableText, setOcrEditableText] = useState('');
+  const [hasNotificationAccess, setHasNotificationAccess] = useState<boolean | null>(null);
 
   // Phone / UPI Lookup State
   const [phoneInput, setPhoneInput] = useState('');
@@ -67,95 +71,57 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
     noReports: boolean;
   } | null>(null);
 
-  // Audio file state (real file picker)
-  const [selectedAudioFile, setSelectedAudioFile] = useState<{
-    name: string;
-    size: string;
-    uri: string;
-    mimeType: string;
-  } | null>(null);
+  // Live Call Guard state
   const [liveGuardStatus, setLiveGuardStatus] = useState<CallGuardStatus>('IDLE');
   const [liveTranscript, setLiveTranscript] = useState('');
 
-  const handlePasteText = async () => {
-    try {
-      const text = await Clipboard.getStringAsync();
-      if (text) setTextInput(text);
-    } catch {}
-  };
+  // Check notification permission status
+  useEffect(() => {
+    isNotificationAccessGranted().then((granted) => {
+      setHasNotificationAccess(granted);
+    });
+  }, []);
 
-  const handlePasteUrl = async () => {
-    try {
-      const text = await Clipboard.getStringAsync();
-      if (text) setUrlInput(text);
-    } catch {}
-  };
-
-  const toggleLiveGuard = async () => {
-    if (isCallGuardActive()) {
-      await stopCallGuard();
-      setLiveGuardStatus('STOPPED');
-    } else {
-      const started = await startCallGuard({
-        onStatusChange: (status) => setLiveGuardStatus(status),
-        onTranscript: (t) => setLiveTranscript(t),
-        onThreatDetected: (_alert, res) => {
-          onScanComplete(res);
-        },
-        onError: (err) => {
-          Alert.alert('Call Guard', err);
-          setLiveGuardStatus('ERROR');
-        },
-      });
-      if (started) setLiveGuardStatus('ACTIVE');
-    }
-  };
-
-  // Automatic Shared Content Detection & Processing
-  React.useEffect(() => {
+  // Automatic Shared Content Detection & Processing (from Android Share)
+  useEffect(() => {
     if (sharedContent) {
       if (sharedContent.type === 'TEXT') {
-        setActiveType('TEXT');
+        setActiveVector('TEXT');
         const text = sharedContent.text || '';
-        setTextInput(text);
         if (text.trim().length > 2) {
           handleStartTextScan(text);
         }
       } else if (sharedContent.type === 'LINK') {
-        setActiveType('LINK');
+        setActiveVector('LINK');
         const link = sharedContent.text || sharedContent.url || '';
-        setUrlInput(link);
         if (link.trim().length > 3) {
           handleStartLinkScan(link);
         }
       } else if (sharedContent.type === 'IMAGE' && sharedContent.uri) {
-        setActiveType('SCREENSHOT');
-        setSelectedImageUri(sharedContent.uri);
-        setSelectedImageName(sharedContent.fileName || `shared_image_${Date.now()}.jpg`);
+        setActiveVector('IMAGE');
         handleStartImageScan(sharedContent.uri, sharedContent.fileName || 'shared_image.jpg');
       } else if (sharedContent.type === 'AUDIO' && sharedContent.uri) {
-        setActiveType('CALL_GUARD');
+        setActiveVector('AUDIO');
         const audioObj = {
           name: sharedContent.fileName || 'Shared Audio.m4a',
           size: 'Shared Recording',
           uri: sharedContent.uri,
           mimeType: sharedContent.mimeType || 'audio/m4a',
         };
-        setSelectedAudioFile(audioObj);
         handleStartAudioScan(audioObj);
       }
     }
   }, [sharedContent]);
 
   // Handle Scanning Text
-  const handleStartTextScan = async (textToScan = textInput) => {
+  const handleStartTextScan = async (textToScan: string) => {
     if (!textToScan.trim()) return;
     setIsScanning(true);
     setCurrentStepMessage('Parsing dialect & Indian extortion indicators...');
     setProgressPercent(35);
 
     try {
-      const result = await submitTextScan(textToScan, privacyChoice);
+      const result = await submitTextScan(textToScan, 'SAVE_HISTORY');
       setProgressPercent(80);
       setCurrentStepMessage('Evaluating against Scam Intelligence DB...');
       setTimeout(() => {
@@ -166,7 +132,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
           onScanComplete(result);
         }, 300);
       }, 300);
-    } catch (e: any) {
+    } catch {
       setIsScanning(false);
       Alert.alert(
         'Scan Unavailable',
@@ -176,42 +142,38 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
   };
 
   // Handle Scanning Link
-  const handleStartLinkScan = async (urlToScan = urlInput) => {
+  const handleStartLinkScan = async (urlToScan: string) => {
     if (!urlToScan.trim()) return;
     setIsScanning(true);
-    setCurrentStepMessage('Inspecting DNS, homograph unicode & phishing patterns...');
+    setCurrentStepMessage('Inspecting DNS, homograph spoofing & phishing indicators...');
     setProgressPercent(45);
 
     try {
-      const result = await submitLinkScan(urlToScan, privacyChoice);
+      const result = await submitLinkScan(urlToScan, 'SAVE_HISTORY');
       setProgressPercent(85);
-      setCurrentStepMessage('Checking National Phishing Blacklist...');
+      setCurrentStepMessage('Checking National Phishing Database...');
       setTimeout(() => {
         setProgressPercent(100);
         setTimeout(() => {
           setIsScanning(false);
           incrementScanStats(result.isScam, true);
           onScanComplete(result);
-        }, 400);
-      }, 400);
-    } catch (e) {
+        }, 300);
+      }, 300);
+    } catch {
       setIsScanning(false);
-      Alert.alert('Scan Failed', 'Could not complete link inspection.');
+      Alert.alert('Scan Unavailable', 'Could not complete link inspection.');
     }
   };
 
-  // Pick image from gallery or camera
+  // Pick and scan image from gallery or camera
   const handlePickImage = async (source: 'gallery' | 'camera') => {
     try {
       let result;
       if (source === 'camera') {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert(
-            'Camera Permission Required',
-            'Please enable camera access in Settings to take a photo for scanning.',
-            [{ text: 'OK' }]
-          );
+          Alert.alert('Permission Required', 'Please enable camera access.');
           return;
         }
         result = await ImagePicker.launchCameraAsync({
@@ -220,61 +182,38 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
           allowsEditing: false,
         });
       } else {
-        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!perm.granted) {
-          Alert.alert(
-            'Gallery Permission Required',
-            'Please enable photo library access in Settings.',
-            [{ text: 'OK' }]
-          );
-          return;
-        }
         result = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
           quality: 0.85,
           allowsEditing: false,
         });
       }
+
       if (!result.canceled && result.assets?.[0]) {
         const asset = result.assets[0];
-        setSelectedImageUri(asset.uri);
-        setSelectedImageName(asset.fileName || `image_${Date.now()}.jpg`);
-        setOcrEditableText(''); // reset previous OCR text
+        handleStartImageScan(asset.uri, asset.fileName || `image_${Date.now()}.jpg`);
       }
-    } catch (e) {
+    } catch {
       Alert.alert('Could not open picker', 'Please try again.');
     }
   };
 
-  // Handle Scanning Image (real upload)
-  const handleStartImageScan = async (overrideUri?: string, overrideName?: string) => {
-    const targetUri = overrideUri || selectedImageUri;
-    const targetName = overrideName || selectedImageName;
-    if (!targetUri && !ocrEditableText.trim()) {
-      Alert.alert('No Image Selected', 'Please pick an image from your gallery or camera first.');
-      return;
-    }
+  // Handle Scanning Image
+  const handleStartImageScan = async (targetUri: string, targetName: string) => {
     setIsScanning(true);
     setCurrentStepMessage('Extracting text with Multilingual OCR...');
     setProgressPercent(30);
 
     try {
-      let result: AnalysisResult;
-      if (targetUri) {
-        result = await submitImageScan(
-          {
-            uri: targetUri,
-            name: targetName || 'image.jpg',
-            type: 'image/jpeg',
-          },
-          privacyChoice,
-          ocrEditableText || undefined
-        );
-      } else {
-        // User only typed text — analyze directly
-        result = await submitTextScan(ocrEditableText, privacyChoice);
-        result = { ...result, type: 'SCREENSHOT' };
-      }
+      const result = await submitImageScan(
+        {
+          uri: targetUri,
+          name: targetName || 'image.jpg',
+          type: 'image/jpeg',
+        },
+        'SAVE_HISTORY'
+      );
+
       setProgressPercent(100);
       setIsScanning(false);
       incrementScanStats(result.isScam, false);
@@ -285,15 +224,13 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
       if (msg.includes('empty') || msg.includes('no text')) {
         Alert.alert(
           'No Text Found',
-          "We couldn't find readable text in this image. Try a clearer screenshot or type the text manually."
-        );
-      } else if (msg.includes('network') || msg.includes('fetch')) {
-        Alert.alert(
-          'Connection Error',
-          "You're offline or the backend is unavailable. Please check your connection and try again."
+          "We couldn't find readable text in this image. Try a clearer screenshot."
         );
       } else {
-        Alert.alert('Image Analysis Failed', 'Could not process this image. Please try another.');
+        Alert.alert(
+          'Image Analysis Failed',
+          'Could not process this image. Please check your network connection.'
+        );
       }
     }
   };
@@ -307,28 +244,18 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
       });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
-      const sizeInMB = asset.size ? (asset.size / (1024 * 1024)).toFixed(1) + ' MB' : 'Unknown size';
-      setSelectedAudioFile({
+      handleStartAudioScan({
         name: asset.name,
-        size: sizeInMB,
         uri: asset.uri,
         mimeType: asset.mimeType || 'audio/mpeg',
       });
-    } catch (e) {
+    } catch {
       Alert.alert('Could not open file picker', 'Please try again.');
     }
   };
 
-  // Handle Scanning Audio (real file upload)
-  const handleStartAudioScan = async (overrideFile?: { uri: string; name: string; mimeType: string }) => {
-    const targetFile = overrideFile || selectedAudioFile;
-    if (!targetFile) {
-      Alert.alert(
-        'No Audio File Selected',
-        'Please pick an audio file first using the "Pick Audio File" button.'
-      );
-      return;
-    }
+  // Handle Scanning Audio
+  const handleStartAudioScan = async (targetFile: { uri: string; name: string; mimeType: string }) => {
     setIsScanning(true);
     setProgressPercent(15);
     setCurrentStepMessage('Uploading audio file securely to STT engine...');
@@ -340,7 +267,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
           name: targetFile.name,
           type: targetFile.mimeType,
         },
-        privacyChoice,
+        'SAVE_HISTORY',
         (step, pct) => {
           setCurrentStepMessage(step);
           setProgressPercent(pct);
@@ -351,32 +278,14 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
       onScanComplete(result);
     } catch (e: any) {
       setIsScanning(false);
-      const msg = (e?.message || '').toLowerCase();
-      if (msg.includes('timeout')) {
-        Alert.alert(
-          'Analysis Timed Out',
-          'The audio file took too long to process. Try a shorter clip or check your connection.'
-        );
-      } else if (msg.includes('format') || msg.includes('unsupported')) {
-        Alert.alert(
-          'Unsupported Audio Format',
-          'This audio format is not supported yet. Please try MP3, WAV, or M4A.'
-        );
-      } else if (msg.includes('network') || msg.includes('backend')) {
-        Alert.alert(
-          'Backend Unavailable',
-          'Could not reach the analysis server. Please make sure the backend is running and try again.'
-        );
-      } else {
-        Alert.alert(
-          'Audio Analysis Failed',
-          e?.message || 'Could not process this audio file. Please check the format and try again.'
-        );
-      }
+      Alert.alert(
+        'Audio Analysis Failed',
+        e?.message || 'Could not process this audio file. Please check connection and try again.'
+      );
     }
   };
 
-  // Handle Phone & UPI Lookup — real API call
+  // Handle Phone & UPI Lookup
   const handleStartPhoneLookup = async (targetNum = phoneInput) => {
     if (!targetNum.trim()) return;
     setPhoneIsLoading(true);
@@ -407,7 +316,6 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
         });
       }
     } catch {
-      // Backend offline — show honest no-data state
       setPhoneReport({
         number: targetNum.trim(),
         riskScore: null,
@@ -423,11 +331,31 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
     }
   };
 
+  // Toggle Live Microphone Guard
+  const toggleLiveGuard = async () => {
+    if (isCallGuardActive()) {
+      await stopCallGuard();
+      setLiveGuardStatus('STOPPED');
+    } else {
+      const started = await startCallGuard({
+        onStatusChange: (status) => setLiveGuardStatus(status),
+        onTranscript: (t) => setLiveTranscript(t),
+        onThreatDetected: (_alert, res) => {
+          onScanComplete(res);
+        },
+        onError: (err) => {
+          Alert.alert('Call Guard', err);
+          setLiveGuardStatus('ERROR');
+        },
+      });
+      if (started) setLiveGuardStatus('ACTIVE');
+    }
+  };
+
   // Scanning State Screen Overlay
   if (isScanning) {
     return (
       <View style={[styles.scanningContainer, { backgroundColor: colors.background }]}>
-        {/* Animated Scanner Radar Core */}
         <View style={styles.scanningPulseRing}>
           <View style={[styles.scanningCenterCircle, { backgroundColor: colors.primaryMuted }]}>
             <ActivityIndicator size="large" color={colors.primaryLight} />
@@ -441,69 +369,175 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
           {currentStepMessage}
         </Text>
 
-        {/* Progress Bar */}
         <View style={[styles.progressBarTrack, { backgroundColor: colors.surface }]}>
-          {progressPercent > 0 ? (
-            <View style={[styles.progressBarFill, { width: `${progressPercent}%`, backgroundColor: colors.primary }]} />
-          ) : (
-            <View style={[styles.progressBarFill, { width: '100%', backgroundColor: colors.primary, opacity: 0.5 }]} />
-          )}
+          <View style={[styles.progressBarFill, { width: `${progressPercent}%`, backgroundColor: colors.primary }]} />
         </View>
-
         <Text style={[styles.progressPercentText, { color: colors.textMuted }]}>
-          Analyzing...
+          {progressPercent}% forensic heuristics
         </Text>
-
-        <View style={[styles.shieldBadgeSmall, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Ionicons name="lock-closed-outline" size={14} color={colors.primaryLight} style={{ marginRight: 6 }} />
-          <Text style={[styles.shieldBadgeText, { color: colors.textSecondary }]}>
-            Analysis runs securely on your backend
-          </Text>
-        </View>
       </View>
     );
   }
 
   return (
     <ScrollView
-      contentContainerStyle={[styles.container, { backgroundColor: colors.background }]}
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={styles.container}
       showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
     >
-      {/* Top Segmented Scanner Selector */}
+      {/* ── 1. Header ── */}
+      <View style={styles.topHeader}>
+        <View style={styles.headerIconRow}>
+          <View style={[styles.headerIconBox, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
+            <Ionicons name="shield-checkmark" size={24} color={colors.primaryLight} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.pageTitle, { color: colors.text }]}>Share to Suraksha AI</Text>
+            <Text style={[styles.pageSubtitle, { color: colors.textSecondary }]}>
+              Automatic Background &amp; Instant Share Scam Protection
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* ── 2. Automatic Background Protection Banner ── */}
+      <View
+        style={[
+          styles.autoProtectionCard,
+          {
+            backgroundColor: isDark ? '#0b1326' : '#f0fdf4',
+            borderColor: hasNotificationAccess ? '#22c55e' : '#f59e0b',
+          },
+        ]}
+      >
+        <View style={styles.autoCardTop}>
+          <View
+            style={[
+              styles.autoStatusDot,
+              { backgroundColor: hasNotificationAccess ? '#22c55e' : '#f59e0b' },
+            ]}
+          />
+          <Text
+            style={[
+              styles.autoCardTitle,
+              { color: hasNotificationAccess ? '#166534' : '#9a3412' },
+            ]}
+          >
+            {hasNotificationAccess ? 'AUTOMATIC BACKGROUND PROTECTION ACTIVE' : 'NOTIFICATION ACCESS REQUIRED'}
+          </Text>
+        </View>
+
+        <Text style={[styles.autoCardDesc, { color: isDark ? '#cbd5e1' : '#334155' }]}>
+          Suraksha AI monitors supported notifications in the background when Notification Access is enabled.
+        </Text>
+
+        <View style={styles.supportedAppsRow}>
+          <View style={[styles.appBadge, { backgroundColor: 'rgba(37, 211, 102, 0.15)' }]}>
+            <Ionicons name="logo-whatsapp" size={13} color="#25D366" />
+            <Text style={[styles.appBadgeText, { color: isDark ? '#86efac' : '#166534' }]}>WhatsApp</Text>
+          </View>
+          <View style={[styles.appBadge, { backgroundColor: 'rgba(44, 165, 224, 0.15)' }]}>
+            <Ionicons name="paper-plane" size={13} color="#2CA5E0" />
+            <Text style={[styles.appBadgeText, { color: isDark ? '#7dd3fc' : '#0369a1' }]}>Telegram</Text>
+          </View>
+          <View style={[styles.appBadge, { backgroundColor: 'rgba(99, 102, 241, 0.15)' }]}>
+            <Ionicons name="mail" size={13} color="#6366f1" />
+            <Text style={[styles.appBadgeText, { color: isDark ? '#c7d2fe' : '#4338ca' }]}>SMS Inbox</Text>
+          </View>
+        </View>
+
+        {!hasNotificationAccess && (
+          <TouchableOpacity
+            onPress={() => openNotificationAccessSettings()}
+            activeOpacity={0.8}
+            style={[styles.enableAccessBtn, { backgroundColor: '#f59e0b' }]}
+          >
+            <Ionicons name="settings-outline" size={15} color="#ffffff" style={{ marginRight: 6 }} />
+            <Text style={styles.enableAccessBtnText}>Enable Notification Access in Settings</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* ── 3. Share-to-App Hero Directive ── */}
+      <View
+        style={[
+          styles.shareHeroCard,
+          {
+            backgroundColor: isDark ? '#1e1b4b' : '#eff6ff',
+            borderColor: isDark ? '#4338ca' : '#bfdbfe',
+          },
+        ]}
+      >
+        <View style={styles.shareHeroHeader}>
+          <View style={[styles.shareHeroIconBox, { backgroundColor: 'rgba(99, 102, 241, 0.2)' }]}>
+            <Ionicons name="share-social" size={22} color="#6366f1" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.shareHeroHeading, { color: isDark ? '#e0e7ff' : '#1e3a8a' }]}>
+              Share something with Suraksha AI
+            </Text>
+            <Text style={[styles.shareHeroSub, { color: isDark ? '#a5b4fc' : '#3b82f6' }]}>
+              Open the message, audio, image or link in the other app and tap Share → Suraksha AI.
+            </Text>
+          </View>
+        </View>
+
+        <View style={[styles.shareDivider, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)' }]} />
+
+        <View style={styles.shareHighlightsGrid}>
+          <View style={styles.highlightItem}>
+            <Ionicons name="chatbubble-ellipses" size={15} color="#10b981" />
+            <Text style={[styles.highlightText, { color: colors.text }]}>Message</Text>
+          </View>
+          <View style={styles.highlightItem}>
+            <Ionicons name="link" size={15} color="#38bdf8" />
+            <Text style={[styles.highlightText, { color: colors.text }]}>Link</Text>
+          </View>
+          <View style={styles.highlightItem}>
+            <Ionicons name="image" size={15} color="#a855f7" />
+            <Text style={[styles.highlightText, { color: colors.text }]}>Image</Text>
+          </View>
+          <View style={styles.highlightItem}>
+            <Ionicons name="mic" size={15} color="#ef4444" />
+            <Text style={[styles.highlightText, { color: colors.text }]}>Audio</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* ── 4. Supported Threat Vectors Interactive Guide Tabs ── */}
       <View style={[styles.tabsContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <TouchableOpacity
-          onPress={() => setActiveType('TEXT')}
-          style={[styles.tabButton, activeType === 'TEXT' && [styles.activeTab, { backgroundColor: colors.card }]]}
+          onPress={() => setActiveVector('TEXT')}
+          style={[styles.tabButton, activeVector === 'TEXT' && [styles.activeTab, { backgroundColor: colors.card }]]}
         >
           <Ionicons
-            name="chatbox-ellipses"
+            name="chatbubble-ellipses"
             size={14}
-            color={activeType === 'TEXT' ? colors.primaryLight : colors.textMuted}
+            color={activeVector === 'TEXT' ? colors.primaryLight : colors.textMuted}
           />
           <Text
             style={[
               styles.tabText,
-              { color: activeType === 'TEXT' ? colors.primaryLight : colors.textMuted },
+              { color: activeVector === 'TEXT' ? colors.primaryLight : colors.textMuted },
             ]}
           >
-            SMS
+            Message
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          onPress={() => setActiveType('LINK')}
-          style={[styles.tabButton, activeType === 'LINK' && [styles.activeTab, { backgroundColor: colors.card }]]}
+          onPress={() => setActiveVector('LINK')}
+          style={[styles.tabButton, activeVector === 'LINK' && [styles.activeTab, { backgroundColor: colors.card }]]}
         >
           <Ionicons
             name="link"
             size={14}
-            color={activeType === 'LINK' ? '#f97316' : colors.textMuted}
+            color={activeVector === 'LINK' ? '#f97316' : colors.textMuted}
           />
           <Text
             style={[
               styles.tabText,
-              { color: activeType === 'LINK' ? '#f97316' : colors.textMuted },
+              { color: activeVector === 'LINK' ? '#f97316' : colors.textMuted },
             ]}
           >
             Link
@@ -511,18 +545,18 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
         </TouchableOpacity>
 
         <TouchableOpacity
-          onPress={() => setActiveType('SCREENSHOT')}
-          style={[styles.tabButton, activeType === 'SCREENSHOT' && [styles.activeTab, { backgroundColor: colors.card }]]}
+          onPress={() => setActiveVector('IMAGE')}
+          style={[styles.tabButton, activeVector === 'IMAGE' && [styles.activeTab, { backgroundColor: colors.card }]]}
         >
           <Ionicons
             name="image"
             size={14}
-            color={activeType === 'SCREENSHOT' ? colors.accentPurple : colors.textMuted}
+            color={activeVector === 'IMAGE' ? colors.accentPurple : colors.textMuted}
           />
           <Text
             style={[
               styles.tabText,
-              { color: activeType === 'SCREENSHOT' ? colors.accentPurple : colors.textMuted },
+              { color: activeVector === 'IMAGE' ? colors.accentPurple : colors.textMuted },
             ]}
           >
             Image
@@ -530,315 +564,209 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
         </TouchableOpacity>
 
         <TouchableOpacity
-          onPress={() => setActiveType('CALL_GUARD')}
-          style={[styles.tabButton, activeType === 'CALL_GUARD' && [styles.activeTab, { backgroundColor: colors.card }]]}
+          onPress={() => setActiveVector('AUDIO')}
+          style={[styles.tabButton, activeVector === 'AUDIO' && [styles.activeTab, { backgroundColor: colors.card }]]}
         >
           <Ionicons
             name="mic"
             size={14}
-            color={activeType === 'CALL_GUARD' ? colors.danger : colors.textMuted}
+            color={activeVector === 'AUDIO' ? colors.danger : colors.textMuted}
           />
           <Text
             style={[
               styles.tabText,
-              { color: activeType === 'CALL_GUARD' ? colors.danger : colors.textMuted },
+              { color: activeVector === 'AUDIO' ? colors.danger : colors.textMuted },
             ]}
           >
-            Call
+            Audio
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          onPress={() => setActiveType('PHONE')}
-          style={[styles.tabButton, activeType === 'PHONE' && [styles.activeTab, { backgroundColor: colors.card }]]}
+          onPress={() => setActiveVector('PHONE')}
+          style={[styles.tabButton, activeVector === 'PHONE' && [styles.activeTab, { backgroundColor: colors.card }]]}
         >
           <Ionicons
-            name="call"
+            name="search"
             size={14}
-            color={activeType === 'PHONE' ? colors.accentBlue : colors.textMuted}
+            color={activeVector === 'PHONE' ? colors.accentBlue : colors.textMuted}
           />
           <Text
             style={[
               styles.tabText,
-              { color: activeType === 'PHONE' ? colors.accentBlue : colors.textMuted },
+              { color: activeVector === 'PHONE' ? colors.accentBlue : colors.textMuted },
             ]}
           >
-            UPI/No.
+            Lookup
           </Text>
         </TouchableOpacity>
       </View>
 
-      {/* ======================= TAB 1: TEXT / SMS SCANNER ======================= */}
-      {activeType === 'TEXT' && (
-        <View style={styles.scannerBody}>
-          <View style={styles.scannerHeaderRow}>
-            <View>
-              <Text style={[styles.scannerHeaderTitle, { color: colors.text }]}>
-                SMS & WhatsApp Message Scanner
-              </Text>
-              <Text style={[styles.scannerHeaderSubtitle, { color: colors.textMuted }]}>
-                Detects Hinglish threat keywords, fake urgency, and banking deception
+      {/* ── VECTOR 1: MESSAGE SHARING GUIDE ── */}
+      {activeVector === 'TEXT' && (
+        <View style={[styles.vectorCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.vectorHeader}>
+            <View style={[styles.vectorIconBox, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
+              <Ionicons name="chatbox-ellipses" size={20} color={colors.primaryLight} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.vectorTitle, { color: colors.text }]}>How to Scan Messages</Text>
+              <Text style={[styles.vectorSub, { color: colors.textSecondary }]}>
+                WhatsApp, Telegram, SMS &amp; Messaging Apps
               </Text>
             </View>
           </View>
 
-          {/* Preset Demo Chips */}
-          <Text style={[styles.presetSectionLabel, { color: colors.textSecondary }]}>
-            ⚡ QUICK TEST REAL INDIAN SCAMS:
-          </Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetsRow}>
-            {DEMO_PRESET_SCENARIOS.slice(0, 4).map((preset) => (
-              <TouchableOpacity
-                key={preset.id}
-                onPress={() => {
-                  setTextInput(preset.text);
-                }}
-                activeOpacity={0.7}
-                style={[
-                  styles.presetChip,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: textInput === preset.text ? colors.primary : colors.border,
-                  },
-                ]}
-              >
-                <Ionicons name="flash" size={12} color={colors.primaryLight} style={{ marginRight: 4 }} />
-                <Text style={[styles.presetChipText, { color: colors.text }]}>
-                  {preset.label.split(' ')[0]} {preset.label.split(' ')[1] || ''}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          {/* Input Box */}
-          <View style={[styles.textAreaContainer, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
-            <TextInput
-              value={textInput}
-              onChangeText={setTextInput}
-              placeholder="Paste suspicious SMS, WhatsApp message, email, or telegram text here..."
-              placeholderTextColor={colors.inputPlaceholder}
-              multiline
-              numberOfLines={5}
-              style={[styles.textAreaInput, { color: colors.inputText }]}
-            />
-            <View style={styles.inputBottomBar}>
-              <TouchableOpacity
-                onPress={handlePasteText}
-                activeOpacity={0.7}
-                style={[styles.pasteBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-              >
-                <Ionicons name="clipboard-outline" size={13} color={colors.primaryLight} style={{ marginRight: 4 }} />
-                <Text style={[styles.pasteBtnText, { color: colors.primaryLight }]}>Paste Clipboard</Text>
-              </TouchableOpacity>
-              <View style={{ flex: 1 }} />
-              <Text style={[styles.charCountText, { color: colors.textMuted }]}>
-                {textInput.length} chars
+          <View style={styles.stepList}>
+            <View style={styles.stepRow}>
+              <View style={[styles.stepNum, { backgroundColor: colors.primary }]}>
+                <Text style={styles.stepNumText}>1</Text>
+              </View>
+              <Text style={[styles.stepText, { color: colors.text }]}>
+                In WhatsApp, Telegram, or SMS, <Text style={{ fontWeight: '800' }}>long-press</Text> the suspicious message.
               </Text>
-              {textInput.length > 0 && (
-                <TouchableOpacity onPress={() => setTextInput('')} style={styles.clearBtn}>
-                  <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-                  <Text style={[styles.clearBtnText, { color: colors.textMuted }]}>Clear</Text>
-                </TouchableOpacity>
-              )}
+            </View>
+
+            <View style={styles.stepRow}>
+              <View style={[styles.stepNum, { backgroundColor: colors.primary }]}>
+                <Text style={styles.stepNumText}>2</Text>
+              </View>
+              <Text style={[styles.stepText, { color: colors.text }]}>
+                Tap the <Text style={{ fontWeight: '800' }}>Share</Text> (or Forward) icon in the top toolbar.
+              </Text>
+            </View>
+
+            <View style={styles.stepRow}>
+              <View style={[styles.stepNum, { backgroundColor: colors.primary }]}>
+                <Text style={styles.stepNumText}>3</Text>
+              </View>
+              <Text style={[styles.stepText, { color: colors.text }]}>
+                Choose <Text style={{ fontWeight: '800', color: colors.primaryLight }}>Suraksha AI</Text> from the Android share sheet.
+              </Text>
             </View>
           </View>
 
-          {/* Main Action Button */}
-          <TouchableOpacity
-            onPress={() => handleStartTextScan()}
-            disabled={!textInput.trim()}
-            activeOpacity={0.8}
-            style={[
-              styles.primaryScanActionBtn,
-              {
-                backgroundColor: textInput.trim() ? colors.primary : colors.borderStrong,
-                opacity: textInput.trim() ? 1 : 0.6,
-              },
-            ]}
-          >
-            <Ionicons name="shield-checkmark" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-            <Text style={styles.primaryScanActionBtnText}>Analyze Message with AI</Text>
-          </TouchableOpacity>
+          <View style={[styles.infoCallout, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Ionicons name="flash-outline" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
+            <Text style={[styles.infoCalloutText, { color: colors.textSecondary }]}>
+              Suraksha AI immediately processes Hinglish threat cues, fake KYC blocks, and psychological extortion triggers with zero manual copy-pasting.
+            </Text>
+          </View>
         </View>
       )}
 
-      {/* ======================= TAB 2: LINK INSPECTOR ======================= */}
-      {activeType === 'LINK' && (
-        <View style={styles.scannerBody}>
-          <View style={styles.scannerHeaderRow}>
-            <View>
-              <Text style={[styles.scannerHeaderTitle, { color: colors.text }]}>
-                Phishing & URL Inspector
-              </Text>
-              <Text style={[styles.scannerHeaderSubtitle, { color: colors.textMuted }]}>
-                Checks homograph spoofing, fake payment gateways, and malicious APK links
+      {/* ── VECTOR 2: LINK SHARING GUIDE ── */}
+      {activeVector === 'LINK' && (
+        <View style={[styles.vectorCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.vectorHeader}>
+            <View style={[styles.vectorIconBox, { backgroundColor: 'rgba(249, 115, 22, 0.15)' }]}>
+              <Ionicons name="link" size={20} color="#f97316" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.vectorTitle, { color: colors.text }]}>How to Check Suspicious Links</Text>
+              <Text style={[styles.vectorSub, { color: colors.textSecondary }]}>
+                Phishing URLs, Malicious APK Downloads &amp; Fake Gateways
               </Text>
             </View>
           </View>
 
-          {/* Presets */}
-          <Text style={[styles.presetSectionLabel, { color: colors.textSecondary }]}>
-            ⚡ TRY COMMON PHISHING DOMAINS:
-          </Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetsRow}>
-            {DEMO_PRESET_LINKS.slice(0, 4).map((preset, idx) => (
-              <TouchableOpacity
-                key={idx}
-                onPress={() => setUrlInput(preset.url)}
-                activeOpacity={0.7}
-                style={[
-                  styles.presetChip,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: urlInput === preset.url ? '#f97316' : colors.border,
-                  },
-                ]}
-              >
-                <Ionicons name="link" size={12} color="#f97316" style={{ marginRight: 4 }} />
-                <Text style={[styles.presetChipText, { color: colors.text }]}>
-                  {preset.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          <View style={styles.stepList}>
+            <View style={styles.stepRow}>
+              <View style={[styles.stepNum, { backgroundColor: '#f97316' }]}>
+                <Text style={styles.stepNumText}>1</Text>
+              </View>
+              <Text style={[styles.stepText, { color: colors.text }]}>
+                <Text style={{ fontWeight: '800' }}>Long-press</Text> any link in your chat, or tap <Text style={{ fontWeight: '800' }}>Share</Text> in your web browser.
+              </Text>
+            </View>
 
-          {/* Link Input with 1-Tap Paste */}
-          <View style={[styles.linkInputContainer, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
-            <Ionicons name="globe-outline" size={18} color="#f97316" style={{ marginRight: 8 }} />
-            <TextInput
-              value={urlInput}
-              onChangeText={setUrlInput}
-              placeholder="e.g. http://sbi-reward-kyc-verify.in"
-              placeholderTextColor={colors.inputPlaceholder}
-              autoCapitalize="none"
-              keyboardType="url"
-              style={[styles.singleLineInput, { color: colors.inputText }]}
-            />
-            {urlInput.length > 0 ? (
-              <TouchableOpacity onPress={() => setUrlInput('')}>
-                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity onPress={handlePasteUrl} style={[styles.pasteIconBtn, { backgroundColor: colors.surface }]}>
-                <Ionicons name="clipboard-outline" size={14} color="#f97316" />
-              </TouchableOpacity>
-            )}
+            <View style={styles.stepRow}>
+              <View style={[styles.stepNum, { backgroundColor: '#f97316' }]}>
+                <Text style={styles.stepNumText}>2</Text>
+              </View>
+              <Text style={[styles.stepText, { color: colors.text }]}>
+                Select <Text style={{ fontWeight: '800', color: '#f97316' }}>Suraksha AI</Text> from the share options.
+              </Text>
+            </View>
+
+            <View style={styles.stepRow}>
+              <View style={[styles.stepNum, { backgroundColor: '#f97316' }]}>
+                <Text style={styles.stepNumText}>3</Text>
+              </View>
+              <Text style={[styles.stepText, { color: colors.text }]}>
+                The link is inspected for Punycode traps, brand spoofing, and malicious redirection without opening it in your browser.
+              </Text>
+            </View>
           </View>
 
-          <TouchableOpacity
-            onPress={() => handleStartLinkScan()}
-            disabled={!urlInput.trim()}
-            activeOpacity={0.8}
-            style={[
-              styles.primaryScanActionBtn,
-              {
-                backgroundColor: urlInput.trim() ? '#ea580c' : colors.borderStrong,
-                opacity: urlInput.trim() ? 1 : 0.6,
-              },
-            ]}
-          >
-            <Ionicons name="search" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-            <Text style={styles.primaryScanActionBtnText}>Inspect Link for Phishing</Text>
-          </TouchableOpacity>
+          <View style={[styles.infoCallout, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Ionicons name="shield-outline" size={16} color="#f97316" style={{ marginRight: 6 }} />
+            <Text style={[styles.infoCalloutText, { color: colors.textSecondary }]}>
+              Never open suspicious banking or reward links directly in your browser. Always share them to Suraksha AI first.
+            </Text>
+          </View>
         </View>
       )}
 
-      {/* ======================= TAB 3: SCREENSHOT OCR ======================= */}
-      {activeType === 'SCREENSHOT' && (
-        <View style={styles.scannerBody}>
-          <View style={styles.scannerHeaderRow}>
-            <View>
-              <Text style={[styles.scannerHeaderTitle, { color: colors.text }]}>
-                Screenshot & Image Scanner
-              </Text>
-              <Text style={[styles.scannerHeaderSubtitle, { color: colors.textMuted }]}>
-                Pick a screenshot or photo to extract and analyze its text content
+      {/* ── VECTOR 3: SCREENSHOT & IMAGE SCANNER ── */}
+      {activeVector === 'IMAGE' && (
+        <View style={[styles.vectorCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.vectorHeader}>
+            <View style={[styles.vectorIconBox, { backgroundColor: 'rgba(168, 85, 247, 0.15)' }]}>
+              <Ionicons name="image" size={20} color={colors.accentPurple} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.vectorTitle, { color: colors.text }]}>Screenshot &amp; Image Scanner</Text>
+              <Text style={[styles.vectorSub, { color: colors.textSecondary }]}>
+                Payment Slips, Fake Police Notices &amp; Chat Screenshots
               </Text>
             </View>
           </View>
 
-          {/* Image Picker Buttons */}
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+          <Text style={[styles.vectorInstruction, { color: colors.textSecondary }]}>
+            Share an image directly from your Gallery / WhatsApp, or choose an option below:
+          </Text>
+
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
             <TouchableOpacity
               onPress={() => handlePickImage('gallery')}
               activeOpacity={0.8}
-              style={[styles.primaryScanActionBtn, { backgroundColor: colors.accentPurple, flex: 1 }]}
+              style={[styles.actionBtnPrimary, { backgroundColor: colors.accentPurple, flex: 1 }]}
             >
               <Ionicons name="images-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-              <Text style={styles.primaryScanActionBtnText}>Gallery</Text>
+              <Text style={styles.actionBtnText}>Pick from Gallery</Text>
             </TouchableOpacity>
+
             <TouchableOpacity
               onPress={() => handlePickImage('camera')}
               activeOpacity={0.8}
-              style={[styles.primaryScanActionBtn, { backgroundColor: colors.accentBlue, flex: 1 }]}
+              style={[styles.actionBtnPrimary, { backgroundColor: colors.accentBlue, flex: 1 }]}
             >
               <Ionicons name="camera-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-              <Text style={styles.primaryScanActionBtnText}>Camera</Text>
+              <Text style={styles.actionBtnText}>Take Photo</Text>
             </TouchableOpacity>
           </View>
 
-          {/* Selected image preview */}
-          {selectedImageUri && (
-            <View style={[{ borderRadius: RADIUS.lg, overflow: 'hidden', marginTop: 4, position: 'relative' }]}>
-              <Image
-                source={{ uri: selectedImageUri }}
-                style={{ width: '100%', height: 160, borderRadius: RADIUS.lg }}
-                resizeMode="cover"
-              />
-              <TouchableOpacity
-                onPress={() => { setSelectedImageUri(null); setOcrEditableText(''); }}
-                style={[{ position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 16, padding: 4 }]}
-              >
-                <Ionicons name="close" size={16} color="#ffffff" />
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* OCR Text Preview / Manual text fallback */}
-          <Text style={[styles.presetSectionLabel, { color: colors.textSecondary, marginTop: 8 }]}>
-            {selectedImageUri ? 'OR TYPE TEXT FROM IMAGE MANUALLY:' : 'TYPE OR PASTE TEXT FROM IMAGE:'}
-          </Text>
-          <View style={[styles.textAreaContainer, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
-            <TextInput
-              value={ocrEditableText}
-              onChangeText={setOcrEditableText}
-              multiline
-              numberOfLines={4}
-              placeholder={selectedImageUri ? 'Optional: type text if OCR misses something' : 'Paste screenshot text here if image pick is unavailable...'}
-              placeholderTextColor={colors.inputPlaceholder}
-              style={[styles.textAreaInput, { color: colors.inputText }]}
-            />
+          <View style={[styles.infoCallout, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: 14 }]}>
+            <Ionicons name="scan-outline" size={16} color={colors.accentPurple} style={{ marginRight: 6 }} />
+            <Text style={[styles.infoCalloutText, { color: colors.textSecondary }]}>
+              Multilingual OCR extracts visible text and cross-references against Indian law enforcement forgery signatures.
+            </Text>
           </View>
-
-          <TouchableOpacity
-            onPress={() => handleStartImageScan()}
-            disabled={!selectedImageUri && !ocrEditableText.trim()}
-            activeOpacity={0.8}
-            style={[
-              styles.primaryScanActionBtn,
-              {
-                backgroundColor:
-                  selectedImageUri || ocrEditableText.trim() ? colors.accentPurple : colors.borderStrong,
-                opacity: selectedImageUri || ocrEditableText.trim() ? 1 : 0.6,
-              },
-            ]}
-          >
-            <Ionicons name="scan-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-            <Text style={styles.primaryScanActionBtnText}>Analyze Image</Text>
-          </TouchableOpacity>
         </View>
       )}
 
-      {/* ======================= TAB 4: CALL GUARD AUDIO ======================= */}
-      {activeType === 'CALL_GUARD' && (
-        <View style={styles.scannerBody}>
-          <View style={styles.scannerHeaderRow}>
-            <View>
-              <Text style={[styles.scannerHeaderTitle, { color: colors.text }]}>
-                Live Call Guard & Audio Extortion NLP
-              </Text>
-              <Text style={[styles.scannerHeaderSubtitle, { color: colors.textMuted }]}>
-                Real-time microphone protection against Digital Arrest threats & impersonation
+      {/* ── VECTOR 4: AUDIO & VOICE CALL GUARD ── */}
+      {activeVector === 'AUDIO' && (
+        <View style={[styles.vectorCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.vectorHeader}>
+            <View style={[styles.vectorIconBox, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
+              <Ionicons name="mic" size={20} color={colors.danger} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.vectorTitle, { color: colors.text }]}>Audio Note &amp; Call Guard</Text>
+              <Text style={[styles.vectorSub, { color: colors.textSecondary }]}>
+                Digital Arrest Threats &amp; Voice Extortion NLP
               </Text>
             </View>
           </View>
@@ -846,171 +774,95 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
           {/* Live Call Guard Mic Card */}
           <View
             style={[
-              styles.liveGuardCard,
+              styles.liveGuardBox,
               {
-                backgroundColor: liveGuardStatus === 'ACTIVE' ? 'rgba(239, 68, 68, 0.12)' : colors.card,
+                backgroundColor: liveGuardStatus === 'ACTIVE' ? 'rgba(239, 68, 68, 0.12)' : colors.surface,
                 borderColor: liveGuardStatus === 'ACTIVE' ? colors.danger : colors.border,
               },
             ]}
           >
-            <View style={styles.liveGuardTop}>
-              <View
-                style={[
-                  styles.liveGuardPulseRing,
-                  {
-                    backgroundColor: liveGuardStatus === 'ACTIVE' ? 'rgba(239, 68, 68, 0.2)' : colors.surface,
-                    borderColor: liveGuardStatus === 'ACTIVE' ? colors.danger : colors.border,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={liveGuardStatus === 'ACTIVE' ? 'mic' : 'mic-outline'}
-                  size={26}
-                  color={liveGuardStatus === 'ACTIVE' ? colors.danger : colors.textMuted}
-                />
-              </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Ionicons
+                name={liveGuardStatus === 'ACTIVE' ? 'mic' : 'mic-outline'}
+                size={24}
+                color={liveGuardStatus === 'ACTIVE' ? colors.danger : colors.textMuted}
+              />
               <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={[styles.liveGuardTitle, { color: colors.text }]}>Live Microphone Guard</Text>
-                  {liveGuardStatus === 'ACTIVE' && (
-                    <View style={[styles.livePill, { backgroundColor: colors.danger }]}>
-                      <Text style={styles.livePillText}>LIVE LISTENING</Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.liveGuardSubtitle, { color: colors.textSecondary }]}>
-                  {liveGuardStatus === 'ACTIVE'
-                    ? 'Listening for extortion speech cues in 15s chunks...'
-                    : 'Put unknown calls on speaker and activate guard.'}
+                <Text style={[styles.liveGuardHeading, { color: colors.text }]}>Live Microphone Guard</Text>
+                <Text style={[styles.liveGuardSub, { color: colors.textSecondary }]}>
+                  {liveGuardStatus === 'ACTIVE' ? 'Listening for extortion cues in chunks...' : 'Put unknown calls on speaker and activate guard.'}
                 </Text>
               </View>
             </View>
 
             {liveTranscript ? (
-              <View style={[styles.transcriptBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.transcriptLabel, { color: colors.primaryLight }]}>SPEECH DETECTED:</Text>
-                <Text style={[styles.transcriptText, { color: colors.text }]} numberOfLines={3}>
-                  "{liveTranscript}"
-                </Text>
-              </View>
+              <Text style={[styles.transcriptSnippet, { color: colors.textMuted }]} numberOfLines={2}>
+                "{liveTranscript}"
+              </Text>
             ) : null}
 
             <TouchableOpacity
               onPress={toggleLiveGuard}
               activeOpacity={0.85}
               style={[
-                styles.toggleGuardBtn,
-                {
-                  backgroundColor: liveGuardStatus === 'ACTIVE' ? colors.danger : colors.primary,
-                },
+                styles.liveGuardToggleBtn,
+                { backgroundColor: liveGuardStatus === 'ACTIVE' ? colors.danger : colors.primary },
               ]}
             >
               <Ionicons
                 name={liveGuardStatus === 'ACTIVE' ? 'stop-circle' : 'shield-checkmark'}
-                size={18}
+                size={16}
                 color="#ffffff"
                 style={{ marginRight: 6 }}
               />
-              <Text style={styles.toggleGuardBtnText}>
+              <Text style={styles.actionBtnText}>
                 {liveGuardStatus === 'ACTIVE' ? 'Stop Call Guard' : 'Start Live Call Guard'}
               </Text>
             </TouchableOpacity>
           </View>
 
-          {/* Real Audio File Picker */}
-          <Text style={[styles.presetSectionLabel, { color: colors.textSecondary, marginTop: SPACING.md }]}>
-            SHARE AUDIO FROM WHATSAPP / TELEGRAM / FILES:
-          </Text>
-          <View style={[styles.audioCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            {selectedAudioFile ? (
-              <>
-                <View style={styles.audioWaveformHeader}>
-                  <View style={[styles.audioIconCircle, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
-                    <Ionicons name="musical-note" size={20} color={colors.primaryLight} />
-                  </View>
-                  <View style={{ flex: 1, marginRight: 8 }}>
-                    <Text
-                      style={[styles.audioFileName, { color: colors.text }]}
-                      numberOfLines={2}
-                    >
-                      {selectedAudioFile.name}
-                    </Text>
-                    <Text style={[styles.audioFileMeta, { color: colors.textMuted }]}>
-                      {selectedAudioFile.size}
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => setSelectedAudioFile(null)}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  >
-                    <Ionicons name="close-circle" size={20} color={colors.textMuted} />
-                  </TouchableOpacity>
-                </View>
-                <TouchableOpacity
-                  onPress={() => handleStartAudioScan()}
-                  activeOpacity={0.8}
-                  style={[styles.primaryScanActionBtn, { backgroundColor: colors.danger, marginTop: 8 }]}
-                >
-                  <Ionicons name="shield-checkmark" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-                  <Text style={styles.primaryScanActionBtnText}>Analyze Audio for Scam Content</Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <>
-                <View style={{ alignItems: 'center', paddingVertical: 12 }}>
-                  <View style={[styles.audioIconCircle, { backgroundColor: colors.surface, marginBottom: 10 }]}>
-                    <Ionicons name="musical-note-outline" size={28} color={colors.textMuted} />
-                  </View>
-                  <Text style={[{ color: colors.textSecondary, fontSize: 13, fontWeight: '700', textAlign: 'center', marginBottom: 4 }]}>
-                    No audio file selected
-                  </Text>
-                  <Text style={[{ color: colors.textMuted, fontSize: 11, textAlign: 'center', marginBottom: 14 }]}>
-                    Pick an audio file from your device, or share one directly from WhatsApp / Telegram.
-                  </Text>
-                  <TouchableOpacity
-                    onPress={handlePickAudioFile}
-                    activeOpacity={0.8}
-                    style={[styles.primaryScanActionBtn, { backgroundColor: colors.primary }]}
-                  >
-                    <Ionicons name="folder-open-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-                    <Text style={styles.primaryScanActionBtnText}>Pick Audio File</Text>
-                  </TouchableOpacity>
-                </View>
-                <View style={[{ marginTop: 8, padding: 10, backgroundColor: colors.surface, borderRadius: RADIUS.md }]}>
-                  <Text style={[{ color: colors.textMuted, fontSize: 10, textAlign: 'center' }]}>
-                    Supported: MP3, WAV, M4A, AAC, OGG • To share from WhatsApp: long-press audio → Share → Suraksha AI
-                  </Text>
-                </View>
-              </>
-            )}
+          {/* Audio File Selection */}
+          <TouchableOpacity
+            onPress={handlePickAudioFile}
+            activeOpacity={0.8}
+            style={[styles.actionBtnPrimary, { backgroundColor: colors.danger, marginTop: 12 }]}
+          >
+            <Ionicons name="folder-open-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+            <Text style={styles.actionBtnText}>Pick Audio Recording File</Text>
+          </TouchableOpacity>
+
+          <View style={[styles.infoCallout, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: 14 }]}>
+            <Ionicons name="share-social-outline" size={16} color={colors.danger} style={{ marginRight: 6 }} />
+            <Text style={[styles.infoCalloutText, { color: colors.textSecondary }]}>
+              Tip: In WhatsApp or Telegram, long-press any voice note → Share → Suraksha AI for instant speech-to-text analysis.
+            </Text>
           </View>
         </View>
       )}
 
-      {/* ======================= TAB 5: PHONE & UPI LOOKUP ======================= */}
-      {activeType === 'PHONE' && (
-        <View style={styles.scannerBody}>
-          <View style={styles.scannerHeaderRow}>
-            <View>
-              <Text style={[styles.scannerHeaderTitle, { color: colors.text }]}>
-                Phone Number & UPI ID Intelligence
-              </Text>
-              <Text style={[styles.scannerHeaderSubtitle, { color: colors.textMuted }]}>
-                Lookup reported scam numbers and fraudulent payment handles
+      {/* ── VECTOR 5: PHONE & UPI REGISTRY LOOKUP ── */}
+      {activeVector === 'PHONE' && (
+        <View style={[styles.vectorCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.vectorHeader}>
+            <View style={[styles.vectorIconBox, { backgroundColor: 'rgba(59, 130, 246, 0.15)' }]}>
+              <Ionicons name="search" size={20} color={colors.accentBlue} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.vectorTitle, { color: colors.text }]}>Phone &amp; UPI Intelligence</Text>
+              <Text style={[styles.vectorSub, { color: colors.textSecondary }]}>
+                Search National Cybercrime Fraud Database
               </Text>
             </View>
           </View>
 
-
-          {/* Phone Input Box */}
-          <View style={[styles.linkInputContainer, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
-            <Ionicons name="call" size={18} color={colors.accentBlue} style={{ marginRight: 8 }} />
+          <View style={[styles.lookupInputWrap, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+            <Ionicons name="call" size={16} color={colors.accentBlue} style={{ marginRight: 8 }} />
             <TextInput
               value={phoneInput}
               onChangeText={setPhoneInput}
               placeholder="+91 98765 43210 or user@okhdfcbank"
               placeholderTextColor={colors.inputPlaceholder}
-              style={[styles.singleLineInput, { color: colors.inputText }]}
+              style={[styles.lookupInput, { color: colors.inputText }]}
             />
             {phoneInput.length > 0 && (
               <TouchableOpacity onPress={() => setPhoneInput('')}>
@@ -1021,35 +873,30 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
 
           <TouchableOpacity
             onPress={() => handleStartPhoneLookup()}
-            disabled={!phoneInput.trim()}
+            disabled={!phoneInput.trim() || phoneIsLoading}
             activeOpacity={0.8}
             style={[
-              styles.primaryScanActionBtn,
+              styles.actionBtnPrimary,
               {
                 backgroundColor: phoneInput.trim() ? colors.accentBlue : colors.borderStrong,
                 opacity: phoneInput.trim() ? 1 : 0.6,
+                marginTop: 10,
               },
             ]}
           >
-            <Ionicons name="search" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-            <Text style={styles.primaryScanActionBtnText}>Search Intelligence DB</Text>
+            <Ionicons name="search" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+            <Text style={styles.actionBtnText}>
+              {phoneIsLoading ? 'Searching Database...' : 'Search Intelligence Registry'}
+            </Text>
           </TouchableOpacity>
-
-          {/* Phone Report Display */}
-          {phoneIsLoading && (
-            <View style={{ alignItems: 'center', padding: 20 }}>
-              <ActivityIndicator color={colors.primary} />
-              <Text style={[{ color: colors.textMuted, fontSize: 12, marginTop: 8 }]}>Looking up number...</Text>
-            </View>
-          )}
 
           {phoneReport && !phoneIsLoading && (
             <View
               style={[
-                styles.phoneResultCard,
+                styles.phoneResultBox,
                 {
                   backgroundColor: phoneReport.noReports
-                    ? colors.card
+                    ? colors.surface
                     : phoneReport.isSpam
                     ? colors.dangerSurface
                     : colors.successSurface,
@@ -1061,20 +908,11 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
                 },
               ]}
             >
-              <View style={styles.phoneResultHeader}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.phoneNumHeading, { color: colors.text }]} numberOfLines={1}>
-                    {phoneReport.number}
-                  </Text>
-                  {phoneReport.state || phoneReport.carrier ? (
-                    <Text style={[styles.phoneLocation, { color: colors.textMuted }]}>
-                      {[phoneReport.state, phoneReport.carrier].filter(Boolean).join(' • ')}
-                    </Text>
-                  ) : null}
-                </View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={[styles.phoneNumText, { color: colors.text }]}>{phoneReport.number}</Text>
                 <View
                   style={[
-                    styles.riskPill,
+                    styles.riskBadge,
                     {
                       backgroundColor: phoneReport.noReports
                         ? colors.borderStrong
@@ -1084,78 +922,27 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ initialType = 'TEXT', sh
                     },
                   ]}
                 >
-                  <Text style={styles.riskPillText}>
+                  <Text style={styles.riskBadgeText}>
                     {phoneReport.noReports ? 'NO REPORTS' : phoneReport.isSpam ? 'REPORTED' : 'SAFE'}
                   </Text>
                 </View>
               </View>
 
-              {phoneReport.noReports ? (
-                <View style={{ marginTop: 8 }}>
-                  <Text style={[{ color: colors.textSecondary, fontSize: 12, lineHeight: 18 }]}>
-                    No reports found for this number in our database. This does not guarantee it is safe.
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() =>
-                      Alert.alert(
-                        'Report This Number',
-                        'If you received a scam call from this number, you can report it to help others.',
-                        [
-                          { text: 'Cancel', style: 'cancel' },
-                          {
-                            text: 'Report as Scam',
-                            style: 'destructive',
-                            onPress: () => {
-                              // TODO: submit report to backend
-                              Alert.alert('Report Submitted', 'Thank you for helping the community.');
-                            },
-                          },
-                        ]
-                      )
-                    }
-                    style={[{ marginTop: 10, padding: 10, backgroundColor: colors.surface, borderRadius: RADIUS.md, alignItems: 'center' }]}
-                  >
-                    <Text style={[{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }]}>Report This Number</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View style={styles.phoneStatsRow}>
-                  {phoneReport.riskScore !== null && (
-                    <View style={styles.phoneStatItem}>
-                      <Text style={[styles.statValue, { color: colors.danger }]}>
-                        {phoneReport.riskScore}%
-                      </Text>
-                      <Text style={[styles.statDesc, { color: colors.textMuted }]}>Risk Score</Text>
-                    </View>
-                  )}
-                  {phoneReport.flagCount !== null && phoneReport.flagCount > 0 && (
-                    <View style={styles.phoneStatItem}>
-                      <Text style={[styles.statValue, { color: colors.danger }]}>
-                        {phoneReport.flagCount}
-                      </Text>
-                      <Text style={[styles.statDesc, { color: colors.textMuted }]}>Reports</Text>
-                    </View>
-                  )}
-                  {phoneReport.category && (
-                    <View style={styles.phoneStatItem}>
-                      <Text style={[styles.statValue, { color: colors.accentPurple }]} numberOfLines={2}>
-                        {phoneReport.category.split(' ')[0]}
-                      </Text>
-                      <Text style={[styles.statDesc, { color: colors.textMuted }]}>Category</Text>
-                    </View>
-                  )}
-                </View>
-              )}
+              <Text style={[{ color: colors.textSecondary, fontSize: 12, marginTop: 6 }]}>
+                {phoneReport.noReports
+                  ? 'No reports found for this identifier in the scam registry.'
+                  : `Flagged ${phoneReport.flagCount || 1} times for fraudulent activity.`}
+              </Text>
             </View>
           )}
         </View>
       )}
 
-      {/* Privacy Choice Footer */}
+      {/* ── 5. Privacy Assurance ── */}
       <View style={styles.privacyRow}>
         <Ionicons name="shield-checkmark" size={14} color={colors.primaryLight} style={{ marginRight: 4 }} />
         <Text style={[styles.privacyNoticeText, { color: colors.textMuted }]}>
-          Zero Data Logging: Your queries are analyzed with privacy-preserving NLP.
+          Zero Data Logging: Queries are analyzed in-memory with privacy-preserving NLP.
         </Text>
       </View>
     </ScrollView>
@@ -1167,6 +954,131 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
     paddingTop: SPACING.xs,
     paddingBottom: 90,
+  },
+  topHeader: {
+    marginBottom: SPACING.sm,
+  },
+  headerIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  headerIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  pageSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  autoProtectionCard: {
+    borderRadius: RADIUS.xl,
+    padding: SPACING.md,
+    borderWidth: 1.5,
+    marginBottom: SPACING.md,
+  },
+  autoCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  autoStatusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  autoCardTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  autoCardDesc: {
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 10,
+  },
+  supportedAppsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  appBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+  },
+  appBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  enableAccessBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: RADIUS.lg,
+    marginTop: 12,
+  },
+  enableAccessBtnText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  shareHeroCard: {
+    borderRadius: RADIUS.xl,
+    padding: SPACING.md,
+    borderWidth: 1.5,
+    marginBottom: SPACING.md,
+  },
+  shareHeroHeader: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'flex-start',
+  },
+  shareHeroIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shareHeroHeading: {
+    fontSize: 15,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  shareHeroSub: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  shareDivider: {
+    height: 1,
+    marginVertical: 12,
+  },
+  shareHighlightsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+  },
+  highlightItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  highlightText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   tabsContainer: {
     flexDirection: 'row',
@@ -1180,407 +1092,218 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 4,
     paddingVertical: 8,
     borderRadius: RADIUS.md,
-    gap: 4,
   },
   activeTab: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
     elevation: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
   },
   tabText: {
     fontSize: 11,
-    fontWeight: '800',
-  },
-  scannerBody: {
-    gap: 8,
-  },
-  scannerHeaderRow: {
-    marginBottom: 4,
-  },
-  scannerHeaderTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  scannerHeaderSubtitle: {
-    fontSize: 11,
-    marginTop: 2,
-  },
-  presetSectionLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-    marginTop: 4,
-  },
-  presetsRow: {
-    flexDirection: 'row',
-    gap: 6,
-    paddingVertical: 4,
-  },
-  presetChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-  },
-  presetChipText: {
-    fontSize: 11,
     fontWeight: '700',
   },
-  textAreaContainer: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    padding: SPACING.sm,
-    marginTop: 4,
+  vectorCard: {
+    borderRadius: RADIUS.xl,
+    padding: SPACING.lg,
+    borderWidth: 1.5,
+    marginBottom: SPACING.md,
   },
-  textAreaInput: {
-    fontSize: 13,
-    minHeight: 110,
-    textAlignVertical: 'top',
-    lineHeight: 18,
-  },
-  inputBottomBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 6,
-    paddingTop: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255, 255, 255, 0.1)',
-  },
-  charCountText: {
-    fontSize: 10,
-  },
-  clearBtn: {
+  vectorHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-  },
-  clearBtnText: {
-    fontSize: 10,
-    fontWeight: '600',
-  },
-  linkInputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    paddingHorizontal: SPACING.md,
-    height: 48,
-    marginTop: 4,
-  },
-  singleLineInput: {
-    flex: 1,
-    fontSize: 13,
-  },
-  screenshotSelectCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: SPACING.md,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
     gap: 10,
+    marginBottom: 14,
   },
-  shotIconBox: {
+  vectorIconBox: {
     width: 38,
     height: 38,
     borderRadius: RADIUS.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  shotTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  shotCategory: {
-    fontSize: 11,
-    marginTop: 2,
-  },
-  shotRadioDot: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 2,
-  },
-  audioCard: {
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-    borderWidth: 1,
-    marginTop: 4,
-  },
-  audioWaveformHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 12,
-  },
-  audioIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.full,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  audioFileName: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  audioFileMeta: {
-    fontSize: 11,
-    marginTop: 2,
-    fontWeight: '700',
-  },
-  waveformGraphicRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    height: 36,
-    paddingHorizontal: 4,
-  },
-  waveformBar: {
-    width: 4,
-    borderRadius: 2,
-  },
-  primaryScanActionBtn: {
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: TOUCH_TARGET.minHeight,
-    borderRadius: RADIUS.md,
-    marginTop: SPACING.sm,
-    elevation: 3,
   },
-  primaryScanActionBtnText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
-  phoneResultCard: {
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-    borderWidth: 1,
-    marginTop: SPACING.md,
-  },
-  phoneResultHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.sm,
-  },
-  phoneNumHeading: {
+  vectorTitle: {
     fontSize: 15,
-    fontWeight: '900',
+    fontWeight: '800',
   },
-  phoneLocation: {
+  vectorSub: {
     fontSize: 11,
     marginTop: 2,
   },
-  riskPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: RADIUS.sm,
+  vectorInstruction: {
+    fontSize: 13,
+    lineHeight: 18,
   },
-  riskPillText: {
-    color: '#ffffff',
-    fontSize: 9,
-    fontWeight: '900',
+  stepList: {
+    gap: 10,
+    marginBottom: 14,
   },
-  phoneStatsRow: {
+  stepRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255, 255, 255, 0.1)',
+    alignItems: 'flex-start',
+    gap: 10,
   },
-  phoneStatItem: {
+  stepNum: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
-  },
-  statValue: {
-    fontSize: 14,
-    fontWeight: '900',
-  },
-  statDesc: {
-    fontSize: 9,
+    justifyContent: 'center',
     marginTop: 1,
   },
-  privacyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: SPACING.md,
-    paddingHorizontal: SPACING.sm,
-  },
-  privacyNoticeText: {
-    fontSize: 10,
-    textAlign: 'center',
-  },
-  scanningContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: SPACING.xl,
-  },
-  scanningPulseRing: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    borderWidth: 3,
-    borderColor: 'rgba(16, 185, 129, 0.3)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: SPACING.lg,
-  },
-  scanningCenterCircle: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  scanningTitleText: {
-    fontSize: 17,
-    fontWeight: '900',
-  },
-  scanningStepText: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginTop: 6,
-    textAlign: 'center',
-    paddingHorizontal: SPACING.md,
-  },
-  progressBarTrack: {
-    width: '80%',
-    height: 8,
-    borderRadius: 4,
-    overflow: 'hidden',
-    marginTop: SPACING.lg,
-  },
-  progressBarFill: {
-    height: '100%',
-    borderRadius: 4,
-  },
-  progressPercentText: {
+  stepNumText: {
+    color: '#ffffff',
     fontSize: 11,
-    marginTop: 6,
-    fontWeight: '600',
-  },
-  shieldBadgeSmall: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-    marginTop: SPACING.xl,
-  },
-  shieldBadgeText: {
-    fontSize: 10,
-    fontWeight: '600',
-  },
-  pasteBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-  },
-  pasteBtnText: {
-    fontSize: 10,
     fontWeight: '800',
   },
-  pasteIconBtn: {
-    padding: 6,
-    borderRadius: RADIUS.sm,
-    justifyContent: 'center',
-    alignItems: 'center',
+  stepText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
   },
-  liveGuardCard: {
-    borderRadius: RADIUS.xl,
-    padding: SPACING.md,
-    borderWidth: 1.5,
-    marginVertical: SPACING.xs,
-  },
-  liveGuardTop: {
+  infoCallout: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  liveGuardPulseRing: {
-    width: 48,
-    height: 48,
-    borderRadius: RADIUS.full,
-    borderWidth: 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  liveGuardTitle: {
-    fontSize: 15,
-    fontWeight: '900',
-  },
-  liveGuardSubtitle: {
-    fontSize: 11,
-    marginTop: 2,
-    lineHeight: 15,
-  },
-  livePill: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: RADIUS.sm,
-  },
-  livePillText: {
-    color: '#ffffff',
-    fontSize: 8,
-    fontWeight: '900',
-    letterSpacing: 0.4,
-  },
-  transcriptBox: {
-    padding: SPACING.sm,
+    alignItems: 'flex-start',
+    padding: 10,
     borderRadius: RADIUS.md,
     borderWidth: 1,
-    marginTop: SPACING.sm,
   },
-  transcriptLabel: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-    marginBottom: 2,
-  },
-  transcriptText: {
-    fontSize: 12,
+  infoCalloutText: {
+    flex: 1,
+    fontSize: 11,
     lineHeight: 16,
-    fontStyle: 'italic',
   },
-  toggleGuardBtn: {
+  actionBtnPrimary: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 12,
     borderRadius: RADIUS.lg,
-    marginTop: SPACING.md,
   },
-  toggleGuardBtnText: {
+  actionBtnText: {
     color: '#ffffff',
     fontSize: 13,
     fontWeight: '800',
   },
-  secondaryScanBtn: {
+  liveGuardBox: {
+    borderRadius: RADIUS.lg,
+    padding: 12,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  liveGuardHeading: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  liveGuardSub: {
+    fontSize: 11,
+    marginTop: 2,
+  },
+  transcriptSnippet: {
+    fontSize: 11,
+    fontStyle: 'italic',
+    marginTop: 6,
+  },
+  liveGuardToggleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
+    paddingVertical: 8,
     borderRadius: RADIUS.md,
-    borderWidth: 1,
-    marginTop: SPACING.sm,
+    marginTop: 10,
   },
-  secondaryScanBtnText: {
-    fontSize: 12,
+  lookupInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: RADIUS.lg,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  lookupInput: {
+    flex: 1,
+    fontSize: 13,
+  },
+  phoneResultBox: {
+    marginTop: 12,
+    borderRadius: RADIUS.lg,
+    padding: 12,
+    borderWidth: 1,
+  },
+  phoneNumText: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  riskBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
+  },
+  riskBadgeText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  privacyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: SPACING.xs,
+  },
+  privacyNoticeText: {
+    fontSize: 11,
+  },
+  scanningContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.xl,
+  },
+  scanningPulseRing: {
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(16, 185, 129, 0.08)',
+    marginBottom: 20,
+  },
+  scanningCenterCircle: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanningTitleText: {
+    fontSize: 22,
+    fontWeight: '900',
+    letterSpacing: -0.4,
+    marginBottom: 6,
+  },
+  scanningStepText: {
+    fontSize: 13,
     fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  progressBarTrack: {
+    width: '80%',
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  progressBarFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  progressPercentText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
 });
