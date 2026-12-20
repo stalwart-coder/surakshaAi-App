@@ -11,14 +11,26 @@ import { surakshaStorage, STORAGE_KEYS } from '../storage/asyncStorage';
 
 // ==========================================
 // BACKEND URL CONFIGURATION
-// Production release builds require EXPO_PUBLIC_API_URL (HTTPS).
+// Direct MemberExpression `process.env.EXPO_PUBLIC_API_URL` is required so
+// babel-preset-expo statically inlines it into the Hermes release bundle.
+// Falls back to public `expo.extra.apiUrl` from app.json in release builds.
 // Localhost / 10.0.2.2 fallbacks are restricted strictly to __DEV__ builds.
 // ==========================================
-const ENV_BACKEND_URL =
-  (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) || '';
+const INLINE_EXPO_API_URL = process.env.EXPO_PUBLIC_API_URL || '';
+const APP_CONFIG_API_URL: string =
+  (() => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      return require('../../../app.json')?.expo?.extra?.apiUrl || '';
+    } catch {
+      return '';
+    }
+  })();
 
-const CLEAN_ENV_URL = ENV_BACKEND_URL.trim().replace(/\/+$/, '');
 const IS_DEV_BUILD = typeof __DEV__ !== 'undefined' ? __DEV__ : true;
+const CLEAN_ENV_URL = (INLINE_EXPO_API_URL || (!IS_DEV_BUILD ? APP_CONFIG_API_URL : ''))
+  .trim()
+  .replace(/\/+$/, '');
 
 const BACKEND_CANDIDATES: string[] = Array.from(
   new Set(

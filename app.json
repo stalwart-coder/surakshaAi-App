@@ -79,6 +79,7 @@
       ]
     ],
     "extra": {
+      "apiUrl": "https://suraksha-ai-backend-wtej.onrender.com/api",
       "eas": {
         "projectId": "587988a5-1338-4619-bba4-821f6559fd5e"
       }
