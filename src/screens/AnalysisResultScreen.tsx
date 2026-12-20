@@ -16,12 +16,14 @@ interface AnalysisResultScreenProps {
   result: AnalysisResult;
   onBack: () => void;
   onOpenSOS?: () => void;
+  onAskAssistant?: (result: AnalysisResult) => void;
 }
 
 export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
   result,
   onBack,
   onOpenSOS,
+  onAskAssistant,
 }) => {
   const { colors } = useTheme();
   const [isSaved, setIsSaved] = useState(false);
@@ -312,6 +314,14 @@ Recommendation: ${result.immediateAction || 'Verify through an official source b
             />
           </View>
         </View>
+
+        {onAskAssistant && (
+          <SecondaryButton
+            label="Ask SURAKSHA AI Assistant"
+            icon="chatbubbles-outline"
+            onPress={() => onAskAssistant(result)}
+          />
+        )}
 
         {isHighOrCritical && onOpenSOS && (
           <PrimaryButton

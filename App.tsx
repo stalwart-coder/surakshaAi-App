@@ -106,6 +106,7 @@ const MainAppContent: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NativeTabType>('home');
   const [activeScanType, setActiveScanType] = useState<ScanType>('TEXT');
   const [prefillScanQuery, setPrefillScanQuery] = useState<string>('');
+  const [assistantInitialPrompt, setAssistantInitialPrompt] = useState<string>('');
   const [activeSubView, setActiveSubView] = useState<SubViewType>('NONE');
   const [selectedAlert, setSelectedAlert] = useState<SecurityAlert | null>(null);
   const [langModalOpen, setLangModalOpen] = useState(false);
@@ -584,7 +585,7 @@ const MainAppContent: React.FC = () => {
           ) : activeSubView === 'FAMILY' ? (
             <FamilyScreen />
           ) : activeSubView === 'ASSISTANT' ? (
-            <AssistantScreen />
+            <AssistantScreen initialPrompt={assistantInitialPrompt} />
           ) : activeSubView === 'HOW_TO_USE' ? (
             <HowToUseScreen onBack={() => setActiveSubView('NONE')} />
           ) : activeSubView === 'GUIDE_REPLAY' ? (
@@ -658,6 +659,12 @@ const MainAppContent: React.FC = () => {
                 result={latestScanResult}
                 onBack={() => setLatestScanResult(null)}
                 onOpenSOS={handleOpenSOS}
+                onAskAssistant={(res) => {
+                  const summary = `Explain this ${res.type} scan result (${res.riskLevel}, risk ${res.riskScore}%, category: ${res.scamCategory}). What should I do next?`;
+                  setAssistantInitialPrompt(summary);
+                  setLatestScanResult(null);
+                  setActiveSubView('ASSISTANT');
+                }}
               />
             ) : (
               <ScanScreen

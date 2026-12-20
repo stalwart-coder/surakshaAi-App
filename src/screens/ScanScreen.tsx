@@ -13,7 +13,13 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import * as Speech from 'expo-speech';
+import * as Haptics from 'expo-haptics';
 import { ScanType, AnalysisResult } from '../types/security';
+import {
+  generateSafeCallResponse,
+  CallResponseStrategy,
+} from '../services/ai/callResponseEngine';
 import {
   SharedIncomingContent,
   isNotificationAccessGranted,
@@ -112,11 +118,25 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
   const [liveGuardError, setLiveGuardError] = useState<string | null>(null);
   const [micPermission, setMicPermission] = useState<boolean | null>(null);
   const [isTogglingGuard, setIsTogglingGuard] = useState(false);
+  const [companionStrategy, setCompanionStrategy] = useState<CallResponseStrategy | null>(null);
+  const [isSpeakingReply, setIsSpeakingReply] = useState(false);
+  const [sessionSeconds, setSessionSeconds] = useState(0);
 
-  // Release microphone whenever leaving ScanScreen
+  // Track monitoring session duration
+  useEffect(() => {
+    if (liveGuardStatus !== 'ACTIVE' && liveGuardStatus !== 'ANALYZING') {
+      setSessionSeconds(0);
+      return;
+    }
+    const timer = setInterval(() => setSessionSeconds((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [liveGuardStatus]);
+
+  // Release microphone & TTS whenever leaving ScanScreen
   useEffect(() => {
     checkMicrophonePermission().then(setMicPermission).catch(() => {});
     return () => {
+      Speech.stop();
       if (isCallGuardActive()) {
         stopCallGuard().catch(() => {});
       }
@@ -463,17 +483,22 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
           onTranscript: (t) => setLiveTranscript(t),
           onAnalysisResult: (res) => {
             setLiveAnalysis(res);
+            setCompanionStrategy(generateSafeCallResponse(res.inputContent || '', res.riskScore));
             setLastAnalysisAt(
               new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
             );
             setLiveGuardError(null);
+            if (res.isScam) {
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+            }
           },
           onThreatDetected: (_alert, res) => {
             setLiveAnalysis(res);
+            setCompanionStrategy(generateSafeCallResponse(res.inputContent || '', res.riskScore));
             setLastAnalysisAt(
               new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
             );
-            onScanComplete(res);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
           },
           onError: (err) => {
             setLiveGuardError(err);
@@ -890,6 +915,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
 
             <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 6 }]}>
               Microphone: {micPermission === true ? 'Granted' : micPermission === false ? 'Permission required' : 'Checking'} · Status: {liveGuardStatus}
+              {(liveGuardStatus === 'ACTIVE' || liveGuardStatus === 'ANALYZING') ? ` · ${Math.floor(sessionSeconds / 60)}:${String(sessionSeconds % 60).padStart(2, '0')}` : ''}
               {lastAnalysisAt ? ` · Last analysed: ${lastAnalysisAt}` : ''}
             </Text>
 
@@ -961,6 +987,88 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
                   : 'Start Call Guard'}
               </Text>
             </TouchableOpacity>
+          </View>
+
+          {/* AI Call Companion (User-Controlled Speakerphone Workflow) */}
+          <View
+            style={[
+              styles.liveGuardBox,
+              {
+                marginTop: 12,
+                backgroundColor: colors.card,
+                borderColor: companionStrategy ? colors.primary : colors.border,
+              },
+            ]}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="sparkles-outline" size={20} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.liveGuardHeading, { color: colors.text }]}>
+                  AI Call Companion
+                </Text>
+                <Text style={[styles.liveGuardSub, { color: colors.textSecondary }]}>
+                  {companionStrategy
+                    ? `Detected: ${companionStrategy.label} (${companionStrategy.riskLevel})`
+                    : 'Waiting for Live Call Guard speech to suggest safe replies.'}
+                </Text>
+              </View>
+            </View>
+
+            <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 6 }]}>
+              Android does not allow third-party apps to inject audio into cellular calls. Use speakerphone and tap Play to hear the suggested safe reply.
+            </Text>
+
+            {companionStrategy ? (
+              <View style={{ marginTop: 8, gap: 8 }}>
+                <View style={{ padding: 10, borderRadius: RADIUS.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
+                  <Text style={[TYPOGRAPHY.caption, { color: colors.primary, fontWeight: '700' }]}>
+                    Suggested safe response (English)
+                  </Text>
+                  <Text style={[TYPOGRAPHY.subText, { color: colors.text, marginTop: 2 }]}>
+                    "{companionStrategy.safeResponses.en}"
+                  </Text>
+                  <Text style={[TYPOGRAPHY.caption, { color: colors.primary, fontWeight: '700', marginTop: 8 }]}>
+                    Hinglish
+                  </Text>
+                  <Text style={[TYPOGRAPHY.subText, { color: colors.text, marginTop: 2 }]}>
+                    "{companionStrategy.safeResponses.hi}"
+                  </Text>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      if (isSpeakingReply) {
+                        Speech.stop();
+                        setIsSpeakingReply(false);
+                      } else {
+                        setIsSpeakingReply(true);
+                        Speech.speak(companionStrategy.safeResponses.en, {
+                          language: 'en-IN',
+                          onDone: () => setIsSpeakingReply(false),
+                          onStopped: () => setIsSpeakingReply(false),
+                          onError: () => setIsSpeakingReply(false),
+                        });
+                      }
+                    }}
+                    style={[styles.liveGuardToggleBtn, { flex: 1, backgroundColor: colors.primary, marginTop: 0 }]}
+                  >
+                    <Ionicons name={isSpeakingReply ? 'stop-outline' : 'volume-high-outline'} size={15} color="#fff" style={{ marginRight: 5 }} />
+                    <Text style={styles.actionBtnText}>{isSpeakingReply ? 'Stop voice' : 'Play response'}</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={async () => {
+                      await Clipboard.setStringAsync(companionStrategy.safeResponses.en);
+                      showAlert('Copied', 'Suggested safe response copied to clipboard.');
+                    }}
+                    style={[styles.liveGuardToggleBtn, { paddingHorizontal: 14, backgroundColor: colors.navy, marginTop: 0 }]}
+                  >
+                    <Ionicons name="copy-outline" size={15} color="#fff" />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : null}
           </View>
 
           {/* Audio File Selection */}

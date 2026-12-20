@@ -6,6 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
+  Switch,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,6 +20,7 @@ import {
   ProtectionSnapshot,
   subscribeProtectionRefresh,
 } from '../services/monitoring/protectionStatusService';
+import { syncAutoProtectionSettings } from '../services/native/notificationListenerModule';
 import {
   SecurityStatusBanner,
   SectionHeader,
@@ -66,7 +68,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenAutoProtection,
 }) => {
   const insets = useSafeAreaInsets();
-  const { alerts, protectionActive, dailyStats } = useSecurity();
+  const { alerts, protectionActive, toggleProtection, dailyStats } = useSecurity();
   const { colors } = useTheme();
 
   const [snapshot, setSnapshot] = useState<ProtectionSnapshot | null>(null);
@@ -89,9 +91,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     );
   };
 
+  const handleToggleAutomaticProtection = async (nextVal: boolean) => {
+    toggleProtection();
+    await syncAutoProtectionSettings({
+      smsProtection: nextVal,
+      whatsappProtection: nextVal,
+      telegramProtection: nextVal,
+    }).catch(() => {});
+    setTimeout(refreshProtection, 200);
+  };
+
   const isHighRiskCheck = checkedItems.length >= 2;
   const androidPermissionMissing = snapshot?.state === 'PERMISSION_REQUIRED';
-  const protectionReady = snapshot?.state === 'ACTIVE_OPERATING';
+  const protectionReady = protectionActive && snapshot?.state === 'ACTIVE_OPERATING';
+  const needsAttention = protectionActive && snapshot && snapshot.state !== 'ACTIVE_OPERATING';
 
   const recentAlerts = alerts.slice(0, 3);
 
@@ -106,17 +119,53 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       ]}
       showsVerticalScrollIndicator={false}
     >
-      {/* 1. Protection Status Banner */}
+      {/* 1. Protection Status Banner + Real ON/OFF Switch */}
       <SecurityStatusBanner
         isActive={protectionReady}
         permissionMissing={androidPermissionMissing}
         subtitle={
-          snapshot?.description ||
-          'Checking device protection status...'
+          !protectionActive
+            ? 'Automatic monitoring is turned OFF. Manual scanning still works.'
+            : needsAttention
+            ? `Protection needs attention — ${snapshot?.description || 'check permissions.'}`
+            : snapshot?.description || 'On-device scam analysis is active.'
         }
-        actionLabel={!protectionReady ? 'Review protection' : undefined}
+        actionLabel={needsAttention ? 'Fix permissions' : undefined}
         onAction={onOpenAutoProtection}
       />
+
+      <View
+        style={[
+          styles.statsStrip,
+          {
+            backgroundColor: colors.card,
+            borderColor: needsAttention ? colors.warningBorder : colors.border,
+            paddingHorizontal: SPACING.md,
+            paddingVertical: SPACING.sm,
+            justifyContent: 'space-between',
+          },
+        ]}
+      >
+        <View style={{ flex: 1, paddingRight: SPACING.sm }}>
+          <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: colors.text }]}>
+            Automatic Protection
+          </Text>
+          <Text style={[TYPOGRAPHY.caption, { color: needsAttention ? colors.warning : colors.textSecondary }]}>
+            {!protectionActive
+              ? 'OFF — background SMS & alert checks paused'
+              : needsAttention
+              ? 'Protection needs attention — tap Fix permissions'
+              : 'ON — monitoring SMS, WhatsApp & Telegram'}
+          </Text>
+        </View>
+        <Switch
+          value={protectionActive}
+          onValueChange={handleToggleAutomaticProtection}
+          trackColor={{ false: colors.borderStrong, true: needsAttention ? colors.warning : colors.success }}
+          thumbColor="#FFFFFF"
+          accessibilityLabel="Toggle Automatic Protection"
+        />
+      </View>
 
       {/* 2. Summary Stats Strip */}
       <View

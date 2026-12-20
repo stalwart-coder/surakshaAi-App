@@ -48,13 +48,18 @@ const SUGGESTIONS = [
   'Mera UPI fraud ho gaya, ab kya karoon?',
 ];
 
-export const AssistantScreen: React.FC = () => {
+interface AssistantScreenProps {
+  initialPrompt?: string;
+}
+
+export const AssistantScreen: React.FC<AssistantScreenProps> = ({ initialPrompt }) => {
   const { colors } = useTheme();
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [lastUserQuery, setLastUserQuery] = useState<string | null>(null);
   const flatListRef = useRef<FlatList>(null);
+  const sentInitialPromptRef = useRef<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -76,6 +81,13 @@ export const AssistantScreen: React.FC = () => {
       } catch (e) { }
     })();
   }, []);
+
+  useEffect(() => {
+    if (initialPrompt && initialPrompt.trim() && sentInitialPromptRef.current !== initialPrompt) {
+      sentInitialPromptRef.current = initialPrompt;
+      handleSend(initialPrompt);
+    }
+  }, [initialPrompt]);
 
   // Auto-scroll to bottom whenever messages change
   useEffect(() => {

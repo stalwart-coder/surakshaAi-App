@@ -170,6 +170,27 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </TouchableOpacity>
       </View>
 
+      {/* Prominent SURAKSHA AI Assistant Entry */}
+      <TouchableOpacity
+        onPress={onOpenAssistant}
+        style={[styles.sectionCard, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel="SURAKSHA AI Assistant"
+      >
+        <View style={styles.sectionHeader}>
+          <Ionicons name="chatbubbles-outline" size={18} color={colors.primary} style={{ marginRight: 8 }} />
+          <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: colors.text }]}>
+            SURAKSHA AI Assistant
+          </Text>
+          <View style={{ flex: 1 }} />
+          <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+        </View>
+        <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, marginTop: 4 }]}>
+          Ask about suspicious messages, UPI/QR scams, scan results, or emergency steps
+        </Text>
+      </TouchableOpacity>
+
       {/* Prominent App Updates & Version Entry (opens dedicated AppUpdatesScreen) */}
       <TouchableOpacity
         onPress={onOpenAppUpdates || handleCheckOtaUpdate}
