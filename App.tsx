@@ -37,6 +37,7 @@ import { ScanHistoryScreen } from './src/screens/ScanHistoryScreen';
 import { FamilyScreen } from './src/screens/FamilyScreen';
 import { AssistantScreen } from './src/screens/AssistantScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
+import { AppUpdatesScreen } from './src/screens/AppUpdatesScreen';
 import { AutoProtectionScreen } from './src/screens/AutoProtectionScreen';
 import { PermissionOnboardingScreen } from './src/screens/PermissionOnboardingScreen';
 import { ThreatDetailScreen } from './src/screens/ThreatDetailScreen';
@@ -80,7 +81,9 @@ type SubViewType =
   | 'AUTO_PROTECTION'
   | 'PERMISSION_ONBOARDING'
   | 'DIAGNOSTICS'
-  | 'INTELLIGENCE';
+  | 'INTELLIGENCE'
+  | 'SETTINGS'
+  | 'APP_UPDATES';
 
 const MainAppContent: React.FC = () => {
   const { isAuthenticated, isLoading: authLoading, authToken, user } = useAuth();
@@ -404,6 +407,8 @@ const MainAppContent: React.FC = () => {
       case 'PERMISSION_ONBOARDING': return { title: 'Setup Protection', subtitle: 'Permissions configuration' };
       case 'DIAGNOSTICS': return { title: 'System Diagnostics', subtitle: 'Background service status' };
       case 'INTELLIGENCE': return { title: 'Scam Guide', subtitle: 'Common fraud patterns' };
+      case 'SETTINGS': return { title: 'Settings', subtitle: 'Account, preferences & updates' };
+      case 'APP_UPDATES': return { title: 'App Updates & Version', subtitle: 'Installed version & OTA updates' };
       default: return { title: 'Suraksha AI', subtitle: 'Your Protection' };
     }
   };
@@ -492,8 +497,8 @@ const MainAppContent: React.FC = () => {
             setActiveTab('intel');
           }}
           onOpenSettings={() => {
-            setActiveSubView('NONE');
-            setActiveTab('hub');
+            setLatestScanResult(null);
+            setActiveSubView((prev) => (prev === 'SETTINGS' ? prev : 'SETTINGS'));
           }}
           onOpenHistory={() => {
             setActiveSubView('HISTORY');
@@ -620,6 +625,21 @@ const MainAppContent: React.FC = () => {
             <PermissionOnboardingScreen onComplete={() => setActiveSubView('NONE')} />
           ) : activeSubView === 'INTELLIGENCE' ? (
             <IntelligenceScreen onBack={() => setActiveSubView('NONE')} />
+          ) : activeSubView === 'APP_UPDATES' ? (
+            <AppUpdatesScreen onBack={() => setActiveSubView('NONE')} />
+          ) : activeSubView === 'SETTINGS' ? (
+            <SettingsScreen
+              onOpenFamily={() => setActiveSubView('FAMILY')}
+              onOpenVault={() => setActiveSubView('VAULT')}
+              onOpenAssistant={() => setActiveSubView('ASSISTANT')}
+              onOpenHowToUse={() => setActiveSubView('HOW_TO_USE')}
+              onOpenGuide={() => setActiveSubView('GUIDE_REPLAY')}
+              onOpenAutoProtection={() => setActiveSubView('AUTO_PROTECTION')}
+              onOpenDiagnostics={() => setActiveSubView('DIAGNOSTICS')}
+              onOpenSetPin={() => setIsSettingPinModal(true)}
+              onOpenAppUpdates={() => setActiveSubView('APP_UPDATES')}
+              onOpenSOS={handleOpenSOS}
+            />
           ) : activeTab === 'home' ? (
             <HomeScreen
               onOpenScanType={handleOpenScanType}
@@ -674,6 +694,8 @@ const MainAppContent: React.FC = () => {
               onOpenAutoProtection={() => setActiveSubView('AUTO_PROTECTION')}
               onOpenDiagnostics={() => setActiveSubView('DIAGNOSTICS')}
               onOpenSetPin={() => setIsSettingPinModal(true)}
+              onOpenAppUpdates={() => setActiveSubView('APP_UPDATES')}
+              onOpenSOS={handleOpenSOS}
             />
           ) : null}
         </View>

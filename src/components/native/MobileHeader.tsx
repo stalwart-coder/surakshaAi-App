@@ -174,7 +174,9 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
             <TouchableOpacity
               onPress={onOpenSettings}
               activeOpacity={0.7}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               style={[styles.iconButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              accessibilityRole="button"
               accessibilityLabel="Settings"
             >
               <Ionicons name="settings-outline" size={18} color={colors.text} />
@@ -221,6 +223,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.sm,
+    zIndex: 10,
   },
   langBtn: {
     flexDirection: 'row',

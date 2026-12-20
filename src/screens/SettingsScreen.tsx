@@ -24,6 +24,8 @@ interface SettingsScreenProps {
   onOpenAutoProtection?: () => void;
   onOpenSetPin?: () => void;
   onOpenDiagnostics?: () => void;
+  onOpenAppUpdates?: () => void;
+  onOpenSOS?: () => void;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
@@ -35,6 +37,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onOpenAutoProtection,
   onOpenSetPin,
   onOpenDiagnostics,
+  onOpenAppUpdates,
+  onOpenSOS,
 }) => {
   const { preferences, updatePreferences, updatePermission, language, setLanguage, familyMembers, clearLocalData } = useSecurity();
   const { user, logout, toggleBiometric } = useAuth();
@@ -165,6 +169,28 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>Help Center</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Prominent App Updates & Version Entry (opens dedicated AppUpdatesScreen) */}
+      <TouchableOpacity
+        onPress={onOpenAppUpdates || handleCheckOtaUpdate}
+        disabled={!onOpenAppUpdates && checkingUpdate}
+        style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.primary }]}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel="App Updates and Version"
+      >
+        <View style={styles.sectionHeader}>
+          <Ionicons name="cloud-download-outline" size={18} color={colors.primary} style={{ marginRight: 8 }} />
+          <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: colors.text }]}>
+            App Updates &amp; Version
+          </Text>
+          <View style={{ flex: 1 }} />
+          <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+        </View>
+        <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, marginTop: 4 }]}>
+          v{otaMeta.appVersion} (Runtime {otaMeta.runtimeVersion}) · Channel: {otaMeta.channel} · Tap to check for updates
+        </Text>
+      </TouchableOpacity>
 
       {/* Auto Protection — Real Feature */}
       <TouchableOpacity
@@ -348,27 +374,47 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </Text>
       </TouchableOpacity>
 
-      {/* Safe OTA App Updates */}
-      <TouchableOpacity
-        onPress={handleCheckOtaUpdate}
-        disabled={checkingUpdate}
-        style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-        activeOpacity={0.8}
-      >
+      {/* Help & Support */}
+      <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.sectionHeader}>
-          <Ionicons name="cloud-download-outline" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
-          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
-            App Updates &amp; Version
-          </Text>
-          <View style={{ flex: 1 }} />
-          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primary }]}>
-            {checkingUpdate ? 'Checking...' : 'Check now'}
-          </Text>
+          <Ionicons name="help-circle-outline" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>Help &amp; Information</Text>
         </View>
-        <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 4 }]}>
-          Runtime v{otaMeta.runtimeVersion} · Channel: {otaMeta.channel} · Compatible JS/UI updates arrive over-the-air without reinstalling.
-        </Text>
-      </TouchableOpacity>
+        <TouchableOpacity
+          onPress={onOpenAssistant}
+          style={[styles.pinSetBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        >
+          <Ionicons name="chatbubbles-outline" size={16} color={colors.primary} style={{ marginRight: 6 }} />
+          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>SURAKSHA AI Assistant</Text>
+          <View style={{ flex: 1 }} />
+          <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+        </TouchableOpacity>
+        {onOpenSOS && (
+          <TouchableOpacity
+            onPress={onOpenSOS}
+            style={[styles.pinSetBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Ionicons name="warning-outline" size={16} color={colors.danger} style={{ marginRight: 6 }} />
+            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>Emergency Help (1930)</Text>
+            <View style={{ flex: 1 }} />
+            <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity
+          onPress={() =>
+            showAlert(
+              'About SURAKSHA AI',
+              `SURAKSHA AI v${otaMeta.appVersion}\nRuntime ${otaMeta.runtimeVersion} (${otaMeta.channel})\n\nMultilingual cyber-fraud detection with on-device SMS/notification screening, link/QR/OCR/audio analysis, and Evidence Vault.`
+            )
+          }
+          style={[styles.pinSetBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        >
+          <Ionicons name="information-circle-outline" size={16} color={colors.textSecondary} style={{ marginRight: 6 }} />
+          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>About SURAKSHA AI</Text>
+          <View style={{ flex: 1 }} />
+          <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+        </TouchableOpacity>
+      </View>
 
       {/* Developer Diagnostics — strictly hidden in production builds */}
       {__DEV__ && onOpenDiagnostics && (
