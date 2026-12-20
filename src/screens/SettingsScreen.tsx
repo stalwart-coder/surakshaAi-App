@@ -6,6 +6,7 @@ import { useAuth } from '../store/authStore';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING } from '../theme/tokens';
+import { SUPPORTED_LANGUAGES } from '../constants/translations';
 import { confirmAction, showAlert } from '../utils/alerts';
 import { surakshaStorage } from '../services/storage/asyncStorage';
 import { appLockService } from '../services/auth/appLockService';
@@ -296,11 +297,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </View>
 
         <View style={styles.langGrid}>
-          {[
-            { code: 'en' as const, label: 'English' },
-            { code: 'hi' as const, label: 'हिंदी' },
-            { code: 'gu' as const, label: 'ગુજરાતી' },
-          ].map((item) => {
+          {SUPPORTED_LANGUAGES.map((item) => {
             const isSelected = language === item.code;
             return (
               <TouchableOpacity
@@ -319,8 +316,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     TYPOGRAPHY.subTextMedium,
                     { color: isSelected ? colors.primaryLight : colors.text },
                   ]}
+                  numberOfLines={1}
                 >
-                  {item.label}
+                  {item.nativeLabel}
                 </Text>
               </TouchableOpacity>
             );
@@ -544,11 +542,14 @@ const styles = StyleSheet.create({
   },
   langGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: SPACING.xs,
   },
   langBtn: {
-    flex: 1,
+    minWidth: '30%',
+    flexGrow: 1,
     paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.xs,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',

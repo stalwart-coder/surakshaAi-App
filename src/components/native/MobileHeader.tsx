@@ -149,7 +149,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
             >
               <Ionicons name="language-outline" size={15} color={colors.textSecondary} />
               <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, fontWeight: '600' }]}>
-                {language === 'hi' ? 'HI' : language === 'gu' ? 'GU' : 'EN'}
+                {language === 'hi-Latn' ? 'HGL' : language.toUpperCase()}
               </Text>
             </TouchableOpacity>
           )}

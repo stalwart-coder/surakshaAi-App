@@ -1,0 +1,61 @@
+# SURAKSHA AI — Multilingual Cybersecurity Fine-Tuning Configuration
+base_model: google/muril-base-cased
+license: Apache-2.0
+task: sequence_classification
+num_labels: 2
+label_map:
+  0: LEGITIMATE
+  1: SCAM_OR_FRAUD
+
+supported_languages:
+  - en       # English
+  - hi       # Hindi (Devanagari)
+  - hi-Latn  # Hinglish (Romanized)
+  - gu       # Gujarati
+  - bn       # Bengali
+  - ta       # Tamil
+  - te       # Telugu
+  - mr       # Marathi
+  - kn       # Kannada
+  - ml       # Malayalam
+  - pa       # Punjabi
+  - or       # Odia
+  - as       # Assamese
+  - ur       # Urdu
+
+dataset:
+  train_csv: ../../data/train.csv
+  val_csv: ../../data/val.csv
+  test_csv: ../../data/test.csv
+  text_column: text
+  label_column: label
+  language_column: language
+  max_length: 160
+
+lora:
+  enabled: true
+  r: 16
+  lora_alpha: 32
+  lora_dropout: 0.1
+  target_modules: ["query", "key", "value"]
+
+training:
+  output_dir: ../models/fine_tuned/muril_suraksha_v1
+  epochs: 4
+  batch_size: 16
+  eval_batch_size: 32
+  learning_rate: 2.0e-4
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+  fp16: true
+  seed: 42
+  early_stopping_patience: 2
+
+thresholds:
+  uncertain_low: 0.35
+  scam_decision: 0.50
+  scam_high: 0.78
+
+export:
+  onnx_output_path: ../models/exported/muril_suraksha_v1.onnx
+  opset_version: 17

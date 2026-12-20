@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Modal, TouchableOpacity, Alert, BackHandler, AppState } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Modal, TouchableOpacity, Alert, BackHandler, AppState, ScrollView } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from './src/store/authStore';
 import { SecurityProvider, useSecurity } from './src/store/securityStore';
 import { TYPOGRAPHY } from './src/theme/typography';
 import { RADIUS, SPACING } from './src/theme/tokens';
+import { SUPPORTED_LANGUAGES } from './src/constants/translations';
 
 // Mobile Container & Chrome
 import { MobileFrame } from './src/components/native/MobileFrame';
@@ -750,12 +751,8 @@ const MainAppContent: React.FC = () => {
                 </TouchableOpacity>
               </View>
 
-              <View style={{ gap: 8, marginVertical: SPACING.md }}>
-                {[
-                  { code: 'en' as const, label: 'English', desc: 'Default System Language' },
-                  { code: 'hi' as const, label: 'हिंदी (Hindi)', desc: 'डिजिटल सुरक्षा साथी' },
-                  { code: 'gu' as const, label: 'ગુજરાતી (Gujarati)', desc: 'ડિજિટલ સુરક્ષા સાથી' },
-                ].map((item) => {
+              <ScrollView style={{ maxHeight: 380 }} contentContainerStyle={{ gap: 8, paddingVertical: SPACING.md }} showsVerticalScrollIndicator={false}>
+                {SUPPORTED_LANGUAGES.map((item) => {
                   const isSelected = language === item.code;
                   return (
                     <TouchableOpacity
@@ -780,10 +777,10 @@ const MainAppContent: React.FC = () => {
                             { color: isSelected ? colors.primaryLight : colors.text, fontWeight: '800' },
                           ]}
                         >
-                          {item.label}
+                          {item.nativeLabel} ({item.label})
                         </Text>
                         <Text style={[styles.langOptionDesc, { color: colors.textMuted }]}>
-                          {item.desc}
+                          {item.isRTL ? 'RTL layout metadata enabled' : item.label}
                         </Text>
                       </View>
                       {isSelected && (
@@ -792,7 +789,7 @@ const MainAppContent: React.FC = () => {
                     </TouchableOpacity>
                   );
                 })}
-              </View>
+              </ScrollView>
             </View>
           </View>
         </Modal>

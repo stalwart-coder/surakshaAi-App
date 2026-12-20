@@ -172,7 +172,7 @@ export interface ThreatEncyclopediaEntry {
 
 export interface UserPreferences {
   theme: 'dark' | 'light' | 'system';
-  language: 'en' | 'hi' | 'gu';
+  language: 'en' | 'hi' | 'gu' | 'bn' | 'ta' | 'te' | 'mr' | 'kn' | 'ml' | 'pa' | 'or' | 'as' | 'ur' | 'hi-Latn';
   largeText: boolean;
   highContrast: boolean;
   reducedMotion: boolean;

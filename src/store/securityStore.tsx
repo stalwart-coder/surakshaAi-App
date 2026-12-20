@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SecurityAlert, FamilyContact, UserPreferences, AnalysisResult } from '../types/security';
-import { TRANSLATIONS } from '../constants/translations';
+import { TRANSLATIONS, getTranslations, AppLanguageCode } from '../constants/translations';
 
 interface DailyStats {
   messagesAnalyzed: number;
@@ -31,8 +31,8 @@ interface SecurityContextType {
   updatePreferences: (updates: Partial<UserPreferences>) => void;
   updatePermission: (key: keyof UserPreferences['permissions'], value: boolean) => void;
   t: typeof TRANSLATIONS.en;
-  language: 'en' | 'hi' | 'gu';
-  setLanguage: (lang: 'en' | 'hi' | 'gu') => void;
+  language: AppLanguageCode;
+  setLanguage: (lang: AppLanguageCode) => void;
   theme: 'dark' | 'light' | 'system';
   setTheme: (theme: 'dark' | 'light' | 'system') => void;
   currentSOSScenario: string | null;
@@ -294,7 +294,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const setLanguage = useCallback(
-    (lang: 'en' | 'hi' | 'gu') => {
+    (lang: AppLanguageCode) => {
       updatePreferences({ language: lang });
     },
     [updatePreferences]
@@ -324,7 +324,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } catch {}
   }, []);
 
-  const t = TRANSLATIONS[preferences.language] || TRANSLATIONS.en;
+  const t = getTranslations(preferences.language);
 
   return (
     <SecurityContext.Provider
