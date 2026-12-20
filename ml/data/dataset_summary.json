@@ -1,0 +1,62 @@
+{
+  "raw_collected_rows": 26677,
+  "after_exact_dedup": 12766,
+  "after_template_cap_max3": 11785,
+  "split_sizes": {
+    "train": 9411,
+    "val": 1183,
+    "test": 1191
+  },
+  "label_distribution": {
+    "train": {
+      "0": 6114,
+      "1": 3297
+    },
+    "val": {
+      "1": 406,
+      "0": 777
+    },
+    "test": {
+      "0": 764,
+      "1": 427
+    }
+  },
+  "language_distribution_total": {
+    "English": 6297,
+    "Hindi": 994,
+    "Bengali": 948,
+    "Tamil": 101,
+    "Gujarati": 843,
+    "Hinglish": 2351,
+    "Tamil-Romanized": 121,
+    "Bengali-Romanized": 130
+  },
+  "language_distribution_test": {
+    "English": 654,
+    "Bengali": 75,
+    "Hinglish": 225,
+    "Tamil": 15,
+    "Gujarati": 83,
+    "Hindi": 111,
+    "Tamil-Romanized": 16,
+    "Bengali-Romanized": 12
+  },
+  "source_raw_counts": {
+    "ucirvine/sms_spam": 5562,
+    "anmolshrivastav/scam_ham_india_14_languages": 6000,
+    "bolewara/hinglish-scam-text-dataset": 3787,
+    "chinna887/Indian_Cyber_Scam_PhoneCall_Hinglish_Dataset": 10000,
+    "bhavya2910/indian-scam-sms-synthetic-audited": 1328
+  },
+  "source_after_dedup_counts": {
+    "ucirvine/sms_spam": 5152,
+    "anmolshrivastav/scam_ham_india_14_languages": 4475,
+    "bolewara/hinglish-scam-text-dataset": 87,
+    "chinna887/Indian_Cyber_Scam_PhoneCall_Hinglish_Dataset": 743,
+    "bhavya2910/indian-scam-sms-synthetic-audited": 1328
+  },
+  "limitations": [
+    "Gujlish (Romanized Gujarati) has 0 verified scam/ham examples in public open-licensed datasets; handled explicitly via SurakshaNLP Layer B + documented advisory rules rather than fabricated labels.",
+    "Telugu/Marathi rows from bhavya2910 were excluded because they are outside the 7 project report languages."
+  ]
+}

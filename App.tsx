@@ -61,8 +61,10 @@ import {
   getInitialSharedContent,
   clearSharedContent,
   subscribeToSharedContent,
+  syncAutoProtectionSettings,
   SharedIncomingContent,
 } from './src/services/native/notificationListenerModule';
+import { getBackendBaseUrl, notifyFamilyAlertApi } from './src/services/api/apiClient';
 
 type AuthViewType = 'LOGIN' | 'REGISTER' | 'PHONE_OTP' | 'FORGOT_PASSWORD';
 type SubViewType =
@@ -81,7 +83,7 @@ type SubViewType =
   | 'INTELLIGENCE';
 
 const MainAppContent: React.FC = () => {
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, authToken, user } = useAuth();
   const {
     hasCompletedOnboarding,
     completeOnboarding,
@@ -89,6 +91,7 @@ const MainAppContent: React.FC = () => {
     setLatestScanResult,
     alerts,
     addAlert,
+    familyMembers,
     language,
     setLanguage,
     t,
@@ -99,6 +102,7 @@ const MainAppContent: React.FC = () => {
   const [authView, setAuthView] = useState<AuthViewType>('LOGIN');
   const [activeTab, setActiveTab] = useState<NativeTabType>('home');
   const [activeScanType, setActiveScanType] = useState<ScanType>('TEXT');
+  const [prefillScanQuery, setPrefillScanQuery] = useState<string>('');
   const [activeSubView, setActiveSubView] = useState<SubViewType>('NONE');
   const [selectedAlert, setSelectedAlert] = useState<SecurityAlert | null>(null);
   const [langModalOpen, setLangModalOpen] = useState(false);
@@ -120,6 +124,18 @@ const MainAppContent: React.FC = () => {
   }>({ visible: false, text: '', score: 0, signals: [] });
   const [clipboardAnalyzing, setClipboardAnalyzing] = useState(false);
 
+  // Stable refs so the native listener / sync effect never churns when alerts or profile update
+  const alertsRef = useRef(alerts);
+  const userRef = useRef(user);
+  const authTokenRef = useRef(authToken);
+  const familyMembersRef = useRef(familyMembers);
+  const lastAlertIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => { alertsRef.current = alerts; }, [alerts]);
+  useEffect(() => { userRef.current = user; }, [user]);
+  useEffect(() => { authTokenRef.current = authToken; }, [authToken]);
+  useEffect(() => { familyMembersRef.current = familyMembers; }, [familyMembers]);
+
   // Handler for opening ThreatDetailScreen
   const openThreatDetail = useCallback(async (threatId: string, directAlert?: SecurityAlert) => {
     if (directAlert) {
@@ -127,7 +143,8 @@ const MainAppContent: React.FC = () => {
       setActiveSubView('THREAT_DETAIL');
       return;
     }
-    const found = alerts.find((a) => a.id === threatId || a.id.includes(threatId));
+    const currentAlerts = alertsRef.current;
+    const found = currentAlerts.find((a) => a.id === threatId || a.id.includes(threatId));
     if (found) {
       setSelectedAlert(found);
       setActiveSubView('THREAT_DETAIL');
@@ -144,11 +161,11 @@ const MainAppContent: React.FC = () => {
         setActiveSubView('THREAT_DETAIL');
         return;
       }
-    } catch {}
+    } catch { }
 
     // If alerts exist, show the newest alert
-    if (alerts.length > 0) {
-      setSelectedAlert(alerts[0]);
+    if (currentAlerts.length > 0) {
+      setSelectedAlert(currentAlerts[0]);
       setActiveSubView('THREAT_DETAIL');
       return;
     }
@@ -168,26 +185,35 @@ const MainAppContent: React.FC = () => {
     };
     setSelectedAlert(fallbackAlert);
     setActiveSubView('THREAT_DETAIL');
-  }, [alerts, addAlert]);
+  }, [addAlert]);
 
   // Initialize protection services when user is authenticated
   useEffect(() => {
     if (!isAuthenticated) return;
 
+    let isCancelled = false;
+
     const init = async () => {
+      // Sync backend URL and user auth token to native Android NotificationListenerService
+      const backendBase = getBackendBaseUrl();
+      syncAutoProtectionSettings({
+        backendUrl: backendBase ? `${backendBase}/scan/text` : '',
+        authToken: authTokenRef.current || '',
+      }).catch(() => { });
+
       // Setup notification channels
       await setupNotificationChannels();
       await requestNotificationPermission();
 
       // Check if permission onboarding was shown
       const permDone = await surakshaStorage.getString(STORAGE_KEYS.PERMISSION_ONBOARDING_DONE);
-      if (!permDone) {
+      if (!permDone && !isCancelled) {
         setShowPermOnboarding(true);
       }
 
       // Check if App Lock is enabled
       const lockConfig = await appLockService.getLockConfig();
-      if (lockConfig.isEnabled && lockConfig.hasPin) {
+      if (lockConfig.isEnabled && lockConfig.hasPin && !isCancelled) {
         setIsLocked(true);
       }
 
@@ -195,9 +221,14 @@ const MainAppContent: React.FC = () => {
       try {
         const nativeStored = await getNativeStoredThreats();
         if (nativeStored && nativeStored.length > 0) {
-          nativeStored.forEach((t) => addAlert(t));
+          nativeStored.forEach((t) => {
+            if (!lastAlertIdsRef.current.has(t.id)) {
+              addAlert(t);
+              lastAlertIdsRef.current.add(t.id);
+            }
+          });
         }
-      } catch {}
+      } catch { }
 
       // Live 5-minute active SMS / Threat scan interval
       runSmsScanCycle();
@@ -212,12 +243,31 @@ const MainAppContent: React.FC = () => {
 
     let cleanupTimer: (() => void) | undefined;
     init().then((fn) => {
-      cleanupTimer = fn;
+      if (isCancelled) {
+        fn?.();
+      } else {
+        cleanupTimer = fn;
+      }
     });
 
     // 1. Subscribe to real-time threats emitted by native Android listener
     const unsubscribeNative = subscribeToNativeThreats((threat) => {
+      lastAlertIdsRef.current.add(threat.id);
       addAlert(threat);
+      const currentUser = userRef.current;
+      const currentFamily = familyMembersRef.current;
+      if (
+        currentUser &&
+        currentUser.authMethod !== 'GUEST' &&
+        (threat.riskLevel === 'HIGH' || threat.riskLevel === 'CRITICAL') &&
+        currentFamily.some((m) => m.protectionEnabled)
+      ) {
+        notifyFamilyAlertApi({
+          scamCategory: threat.category || 'Scam Threat',
+          riskLevel: threat.riskLevel,
+          summary: threat.summary,
+        }).catch(() => { });
+      }
     });
 
     // 2. Notification tap handler — opens exact threat if threatId is in payload
@@ -271,21 +321,18 @@ const MainAppContent: React.FC = () => {
     });
 
     // 5. AppState listener — sync native threats when app resumes from background.
-    // The native service stores threats in SharedPreferences while the app is closed.
-    // On resume, we poll for any new ones not yet in the React store.
-    let lastAlertIds = new Set<string>();
     const syncNativeThreatsOnResume = async () => {
       try {
         const nativeStored = await getNativeStoredThreats();
         if (nativeStored && nativeStored.length > 0) {
           nativeStored.forEach((t) => {
-            if (!lastAlertIds.has(t.id)) {
+            if (!lastAlertIdsRef.current.has(t.id)) {
               addAlert(t);
-              lastAlertIds.add(t.id);
+              lastAlertIdsRef.current.add(t.id);
             }
           });
         }
-      } catch {}
+      } catch { }
     };
 
     const appStateSubscription = AppState.addEventListener('change', (nextState) => {
@@ -295,6 +342,7 @@ const MainAppContent: React.FC = () => {
     });
 
     return () => {
+      isCancelled = true;
       stopClipboardMonitor();
       if (cleanupTimer) cleanupTimer();
       unsubscribeNative();
@@ -351,17 +399,18 @@ const MainAppContent: React.FC = () => {
       case 'HOW_TO_USE': return { title: 'User Guide', subtitle: 'How to use Suraksha AI' };
       case 'GUIDE_REPLAY': return { title: 'Interactive Tour', subtitle: 'Security features overview' };
       case 'ALERTS_DETAIL': return { title: 'Security Alert', subtitle: 'Threat details & advice' };
-      case 'THREAT_DETAIL': return { title: 'Threat Dossier', subtitle: 'Forensic scan & actions' };
-      case 'AUTO_PROTECTION': return { title: 'Auto Protection', subtitle: 'Automatic scam monitoring' };
-      case 'PERMISSION_ONBOARDING': return { title: 'Setup Protection', subtitle: 'Grant required permissions' };
-      case 'DIAGNOSTICS': return { title: 'Diagnostics', subtitle: 'Native service monitor' };
-      case 'INTELLIGENCE': return { title: 'Threat Intelligence', subtitle: 'Scam types & prevention' };
-      default: return { title: 'Suraksha AI', subtitle: 'Digital Safety' };
+      case 'THREAT_DETAIL': return { title: 'Alert Details', subtitle: 'Summary & safety actions' };
+      case 'AUTO_PROTECTION': return { title: 'Notification Access', subtitle: 'Background monitoring settings' };
+      case 'PERMISSION_ONBOARDING': return { title: 'Setup Protection', subtitle: 'Permissions configuration' };
+      case 'DIAGNOSTICS': return { title: 'System Diagnostics', subtitle: 'Background service status' };
+      case 'INTELLIGENCE': return { title: 'Scam Guide', subtitle: 'Common fraud patterns' };
+      default: return { title: 'Suraksha AI', subtitle: 'Your Protection' };
     }
   };
 
   const handleOpenScanType = (type: ScanType) => {
     setActiveScanType(type);
+    setPrefillScanQuery('');
     setActiveSubView('NONE');
     setLatestScanResult(null);
     setActiveTab('scan');
@@ -369,6 +418,7 @@ const MainAppContent: React.FC = () => {
 
   const handleOpenSOS = () => {
     setActiveSubView('NONE');
+    setLatestScanResult(null);
     setActiveTab('sos');
   };
 
@@ -479,8 +529,8 @@ const MainAppContent: React.FC = () => {
                   <Ionicons name="clipboard-outline" size={22} color="#f59e0b" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[{ color: '#f59e0b', fontSize: 11, fontWeight: '800', letterSpacing: 0.4 }]}>CLIPBOARD ALERT</Text>
-                  <Text style={[{ color: colors.text, fontSize: 14, fontWeight: '800' }]}>Suspicious Text Detected</Text>
+                  <Text style={[{ color: colors.warning, fontSize: 12, fontWeight: '600' }]}>Clipboard alert</Text>
+                  <Text style={[{ color: colors.text, fontSize: 15, fontWeight: '700' }]}>Suspicious text copied</Text>
                 </View>
               </View>
               <Text style={[{ color: colors.textSecondary, fontSize: 12, lineHeight: 17, marginBottom: 8 }]}>
@@ -502,8 +552,8 @@ const MainAppContent: React.FC = () => {
                   disabled={clipboardAnalyzing}
                 >
                   <Ionicons name="scan" size={14} color="#fff" />
-                  <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800' }}>
-                    {clipboardAnalyzing ? 'Analyzing...' : 'Analyze Now'}
+                  <Text style={{ color: '#fff', fontSize: 12, fontWeight: '600' }}>
+                    {clipboardAnalyzing ? 'Checking...' : 'Check Message'}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -551,12 +601,16 @@ const MainAppContent: React.FC = () => {
               onOpenSOS={handleOpenSOS}
               onCheckUrl={(url) => {
                 setActiveScanType('LINK');
+                setPrefillScanQuery(url);
+                setLatestScanResult(null);
                 setSelectedAlert(null);
                 setActiveSubView('NONE');
                 setActiveTab('scan');
               }}
               onCheckPhone={(phone) => {
                 setActiveScanType('PHONE');
+                setPrefillScanQuery(phone);
+                setLatestScanResult(null);
                 setSelectedAlert(null);
                 setActiveSubView('NONE');
                 setActiveTab('scan');
@@ -588,19 +642,27 @@ const MainAppContent: React.FC = () => {
             ) : (
               <ScanScreen
                 initialType={activeScanType}
+                initialQuery={prefillScanQuery}
                 sharedContent={incomingSharedItem}
                 onScanComplete={(res) => {
                   setLatestScanResult(res);
                   setIncomingSharedItem(null);
+                  setPrefillScanQuery('');
                 }}
               />
             )
           ) : activeTab === 'sos' ? (
             <SOSScreen onBack={() => setActiveTab('home')} />
+          ) : activeTab === 'protection' ? (
+            <AutoProtectionScreen
+              onBack={() => setActiveTab('home')}
+              onOpenDiagnostics={() => setActiveSubView('DIAGNOSTICS')}
+            />
           ) : activeTab === 'intel' ? (
             <AlertsScreen
               onViewDetails={handleViewAlertDetails}
               onOpenIntelligence={() => setActiveSubView('INTELLIGENCE')}
+              onOpenHistory={() => setActiveSubView('HISTORY')}
             />
           ) : activeTab === 'hub' ? (
             <SettingsScreen

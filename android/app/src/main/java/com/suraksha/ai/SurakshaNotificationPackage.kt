@@ -9,7 +9,10 @@ import com.facebook.react.uimanager.ViewManager
 
 class SurakshaNotificationPackage : ReactPackage {
     override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> {
-        return listOf(SurakshaNotificationModule(reactContext))
+        return listOf(
+            SurakshaNotificationModule(reactContext),
+            SurakshaOnnxModule(reactContext)
+        )
     }
 
     override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<View, ReactShadowNode<*>>> {

@@ -53,7 +53,7 @@ const GUIDE_STEPS = [
     subtitle: 'When an extortionist is actively calling, open SOS for an instant high-urgency pause.',
     iconName: 'warning' as const,
     points: [
-      { icon: 'hand-left-outline' as const, label: '🛑 STOP Directive', desc: 'Calms panic so you do not transfer money under fear' },
+      { icon: 'hand-left-outline' as const, label: 'Pause and verify', desc: 'Helps you stay calm and verify before sending any money' },
       { icon: 'call-outline' as const, label: '1-Tap 1930 Helpline', desc: 'Direct dialer for National Cyber Crime Helpline' },
       { icon: 'shield-half-outline' as const, label: 'Digital Arrest Shield', desc: 'Countermeasures against fake police and CBI video calls' },
     ],
@@ -80,8 +80,8 @@ export const InteractiveGuideScreen: React.FC<{ onComplete: () => void }> = ({ o
       <View style={styles.container}>
         {/* Top Nav Header */}
         <View style={styles.topHeader}>
-          <View style={[styles.stepPill, { backgroundColor: colors.primaryMuted, borderColor: colors.primary }]}>
-            <Text style={[TYPOGRAPHY.caption, { color: colors.primaryLight, fontWeight: '800' }]}>
+          <View style={[styles.stepPill, { backgroundColor: colors.primarySoft, borderColor: colors.border }]}>
+            <Text style={[TYPOGRAPHY.caption, { color: colors.primary }]}>
               {current.step}
             </Text>
           </View>

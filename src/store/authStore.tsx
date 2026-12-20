@@ -1,15 +1,23 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthUser, validateEmail, validateIndianPhone } from '../services/auth/authService';
-import { setAuthToken } from '../services/api/apiClient';
+import {
+  setAuthToken,
+  apiLogin,
+  apiRegister,
+  apiSendOtp,
+  apiVerifyOtp,
+  apiGetMe,
+} from '../services/api/apiClient';
 
 interface AuthContextType {
   user: AuthUser | null;
+  authToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   loginWithEmail: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
   registerWithEmail: (name: string, email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
-  sendPhoneOTP: (phone: string) => Promise<{ success: boolean; formattedPhone: string; error?: string }>;
+  sendPhoneOTP: (phone: string) => Promise<{ success: boolean; formattedPhone: string; error?: string; devOtp?: string }>;
   verifyPhoneOTP: (phone: string, otp: string) => Promise<{ success: boolean; error?: string }>;
   loginAsGuest: () => void;
   logout: () => void;
@@ -20,22 +28,13 @@ interface AuthContextType {
 const STORAGE_AUTH_KEY = 'suraksha_auth_user_v2';
 const STORAGE_TOKEN_KEY = 'suraksha_auth_token_v2';
 
-const DEFAULT_ACTIVE_USER: AuthUser = {
-  id: 'usr_active_default',
-  name: 'Protected User',
-  authMethod: 'GUEST',
-  isVerified: true,
-  biometricEnabled: false,
-  createdAt: new Date().toISOString(),
-};
-
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<AuthUser | null>(DEFAULT_ACTIVE_USER);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authToken, setTokenState] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Restore stored session from AsyncStorage
   useEffect(() => {
     (async () => {
       try {
@@ -46,13 +45,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (rawUser) {
           const parsed: AuthUser = JSON.parse(rawUser);
           setUser(parsed);
+          setTokenState(rawToken);
           setAuthToken(rawToken, parsed.id);
-        } else {
-          setUser(DEFAULT_ACTIVE_USER);
-          setAuthToken(null, DEFAULT_ACTIVE_USER.id);
+
+          // If non-guest JWT exists, verify token validity when server is reachable
+          if (rawToken && parsed.authMethod !== 'GUEST') {
+            try {
+              const me = await apiGetMe();
+              if (me?.user) {
+                setUser(me.user);
+                await AsyncStorage.setItem(STORAGE_AUTH_KEY, JSON.stringify(me.user));
+              }
+            } catch (err: any) {
+              if (err?.message?.toLowerCase().includes('session') || err?.message?.toLowerCase().includes('401')) {
+                setUser(null);
+                setTokenState(null);
+                setAuthToken(null, 'guest_user');
+                await AsyncStorage.multiRemove([STORAGE_AUTH_KEY, STORAGE_TOKEN_KEY]);
+              }
+            }
+          }
         }
-      } catch (e) {
-        setUser(DEFAULT_ACTIVE_USER);
+      } catch {
+        setUser(null);
+        setTokenState(null);
       } finally {
         setIsLoading(false);
       }
@@ -60,18 +76,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const saveSession = async (newUser: AuthUser | null, token: string | null = null) => {
-    const finalUser = newUser || DEFAULT_ACTIVE_USER;
-    setUser(finalUser);
-    setAuthToken(token, finalUser.id);
+    setUser(newUser);
+    setTokenState(token);
+    setAuthToken(token, newUser ? newUser.id : 'guest_user');
     try {
       if (newUser) {
         await AsyncStorage.setItem(STORAGE_AUTH_KEY, JSON.stringify(newUser));
-        if (token) await AsyncStorage.setItem(STORAGE_TOKEN_KEY, token);
+        if (token) {
+          await AsyncStorage.setItem(STORAGE_TOKEN_KEY, token);
+        } else {
+          await AsyncStorage.removeItem(STORAGE_TOKEN_KEY);
+        }
       } else {
-        await AsyncStorage.removeItem(STORAGE_AUTH_KEY);
-        await AsyncStorage.removeItem(STORAGE_TOKEN_KEY);
+        await AsyncStorage.multiRemove([STORAGE_AUTH_KEY, STORAGE_TOKEN_KEY]);
       }
-    } catch (e) {}
+    } catch { }
   };
 
   const loginWithEmail = async (email: string, pass: string) => {
@@ -84,33 +103,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      const res = await fetch('http://localhost:4000/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), password: pass }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        saveSession(data.user, data.token);
+      const data = await apiLogin(email.trim().toLowerCase(), pass);
+      if (data?.user && data?.token) {
+        await saveSession(data.user, data.token);
         return { success: true };
       }
-    } catch (e) {
-      // Fallback
+      return { success: false, error: 'Unexpected response from authentication server.' };
+    } catch (e: any) {
+      if (e?.message === 'BACKEND_NOT_CONFIGURED') {
+        return {
+          success: false,
+          error: 'Cloud authentication is not configured in this APK build (missing EXPO_PUBLIC_API_URL). Continue in Guest Mode for full offline protection & scanning.',
+        };
+      }
+      if (e?.message === 'BACKEND_UNREACHABLE') {
+        return {
+          success: false,
+          error: 'Cannot reach the authentication server. Check your internet connection and retry, or continue in Guest Mode.',
+        };
+      }
+      return { success: false, error: e?.message || 'Invalid email or password.' };
     }
-
-    const fallbackUser: AuthUser = {
-      id: `usr_${Date.now()}`,
-      name: email.split('@')[0],
-      email: email.trim().toLowerCase(),
-      authMethod: 'EMAIL',
-      isVerified: true,
-      biometricEnabled: false,
-      createdAt: new Date().toISOString(),
-    };
-
-    saveSession(fallbackUser, 'mock_token');
-    return { success: true };
   };
 
   const registerWithEmail = async (name: string, email: string, pass: string) => {
@@ -120,31 +133,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!pass || pass.length < 8) return { success: false, error: 'Password must be at least 8 characters long' };
 
     try {
-      const res = await fetch('http://localhost:4000/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim(), email: email.trim().toLowerCase(), password: pass }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        saveSession(data.user, data.token);
+      const data = await apiRegister(name.trim(), email.trim().toLowerCase(), pass);
+      if (data?.user && data?.token) {
+        await saveSession(data.user, data.token);
         return { success: true };
       }
-    } catch (e) {}
-
-    const newUser: AuthUser = {
-      id: `usr_${Date.now()}`,
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      authMethod: 'EMAIL',
-      isVerified: true,
-      biometricEnabled: false,
-      createdAt: new Date().toISOString(),
-    };
-
-    saveSession(newUser, 'mock_token');
-    return { success: true };
+      return { success: false, error: 'Registration failed.' };
+    } catch (e: any) {
+      if (e?.message === 'BACKEND_NOT_CONFIGURED') {
+        return {
+          success: false,
+          error: 'Cloud registration is not configured in this APK build (missing EXPO_PUBLIC_API_URL). Continue in Guest Mode for offline scanning.',
+        };
+      }
+      if (e?.message === 'BACKEND_UNREACHABLE') {
+        return {
+          success: false,
+          error: 'Cannot reach the authentication server. Check your internet connection and retry, or continue in Guest Mode.',
+        };
+      }
+      return { success: false, error: e?.message || 'Registration failed.' };
+    }
   };
 
   const sendPhoneOTP = async (phone: string) => {
@@ -154,18 +163,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      const res = await fetch('http://localhost:4000/api/auth/otp/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        return { success: true, formattedPhone: data.formattedPhone };
+      const data = await apiSendOtp(phone);
+      return {
+        success: true,
+        formattedPhone: data.formattedPhone || phoneCheck.formatted,
+        devOtp: data.devOtp,
+      };
+    } catch (e: any) {
+      if (e?.message === 'BACKEND_NOT_CONFIGURED') {
+        return {
+          success: false,
+          formattedPhone: phone,
+          error: 'OTP authentication is not configured in this APK build (missing EXPO_PUBLIC_API_URL). Use Guest Mode for offline scanning.',
+        };
       }
-    } catch (e) {}
-
-    return { success: true, formattedPhone: phoneCheck.formatted };
+      if (e?.message === 'BACKEND_UNREACHABLE') {
+        return {
+          success: false,
+          formattedPhone: phone,
+          error: 'Cannot reach the authentication server. OTP verification requires internet connectivity.',
+        };
+      }
+      return { success: false, formattedPhone: phone, error: e?.message || 'Could not send OTP.' };
+    }
   };
 
   const verifyPhoneOTP = async (phone: string, otp: string) => {
@@ -174,36 +194,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      const res = await fetch('http://localhost:4000/api/auth/otp/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, otp }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        saveSession(data.user, data.token);
+      const data = await apiVerifyOtp(phone, otp);
+      if (data?.user && data?.token) {
+        await saveSession(data.user, data.token);
         return { success: true };
       }
-    } catch (e) {}
-
-    const loggedUser: AuthUser = {
-      id: `usr_${Date.now()}`,
-      name: `User ${phone.slice(-4)}`,
-      phone,
-      authMethod: 'PHONE',
-      isVerified: true,
-      biometricEnabled: false,
-      createdAt: new Date().toISOString(),
-    };
-
-    saveSession(loggedUser, 'mock_token');
-    return { success: true };
+      return { success: false, error: 'OTP verification failed.' };
+    } catch (e: any) {
+      if (e?.message === 'BACKEND_NOT_CONFIGURED') {
+        return {
+          success: false,
+          error: 'OTP verification is not configured in this APK build (missing EXPO_PUBLIC_API_URL).',
+        };
+      }
+      if (e?.message === 'BACKEND_UNREACHABLE') {
+        return { success: false, error: 'Cannot reach the authentication server.' };
+      }
+      return { success: false, error: e?.message || 'Incorrect or expired OTP.' };
+    }
   };
 
   const loginAsGuest = () => {
     const guestUser: AuthUser = {
       id: `guest_${Date.now()}`,
-      name: 'Protected User',
+      name: 'Guest User',
       authMethod: 'GUEST',
       isVerified: false,
       biometricEnabled: false,
@@ -219,7 +233,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const toggleBiometric = (enabled: boolean) => {
     if (user) {
       const updated = { ...user, biometricEnabled: enabled };
-      saveSession(updated);
+      saveSession(updated, authToken);
     }
   };
 
@@ -229,8 +243,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, message: emailCheck.error || 'Invalid email' };
     }
     return {
-      success: true,
-      message: `Password reset instructions have been dispatched to ${email}`,
+      success: false,
+      message: 'Self-service email password reset requires an SMTP email service. Please contact your administrator or register a new account.',
     };
   };
 
@@ -238,6 +252,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         user,
+        authToken,
         isAuthenticated: !!user,
         isLoading,
         loginWithEmail,

@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeContext';
 import { RADIUS, SPACING } from '../../theme/tokens';
 import { appLockService } from '../../services/auth/appLockService';
+import { showAlert } from '../../utils/alerts';
 
 interface AppLockModalProps {
   visible: boolean;
@@ -70,7 +71,7 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
     } else if (step === 'SET_CONFIRM') {
       if (completedPin === confirmPin) {
         await appLockService.setPin(completedPin);
-        Alert.alert('PIN Protected', 'App Lock PIN has been successfully activated.');
+        showAlert('PIN Protected', 'App Lock PIN has been encrypted and activated.');
         setPin('');
         onUnlocked();
       } else {
@@ -84,19 +85,10 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
   };
 
   const handleBiometricPress = () => {
-    // Biometric unlock shortcut
-    Alert.alert(
-      'Biometric Unlock',
-      'Verify with your phone fingerprint or Face ID.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Verify Biometric',
-          onPress: () => {
-            onUnlocked();
-          },
-        },
-      ]
+    // Do not bypass lock without real OS biometric verification
+    showAlert(
+      'Biometric Hardware Unavailable',
+      'Hardware biometric prompt (expo-local-authentication) is not linked in this build. Please enter your 4-digit security PIN to unlock.'
     );
   };
 
@@ -104,29 +96,32 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
 
   return (
     <Modal visible={visible} animationType="fade" transparent statusBarTranslucent>
-      <View style={[styles.overlay, { backgroundColor: isDark ? '#060a12' : '#f8fafc' }]}>
-        {/* Top Security Icon */}
+      <View style={[styles.overlay, { backgroundColor: colors.background }]}>
         <View style={styles.header}>
-          <View style={[styles.iconCircle, { backgroundColor: 'rgba(16, 185, 129, 0.15)', borderColor: '#10b981' }]}>
-            <Ionicons name="lock-closed" size={32} color="#10b981" />
+          <View
+            style={[
+              styles.iconCircle,
+              { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+            ]}
+          >
+            <Ionicons name="lock-closed-outline" size={28} color={colors.primary} />
           </View>
           <Text style={[styles.title, { color: colors.text }]}>
             {step === 'ENTER'
-              ? 'Suraksha App Lock'
+              ? 'App Lock'
               : step === 'SET_FIRST'
-              ? 'Set 4-Digit Security PIN'
-              : 'Confirm Security PIN'}
+                ? 'Set 4-digit PIN'
+                : 'Confirm your PIN'}
           </Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
             {step === 'ENTER'
-              ? 'Enter PIN or use Fingerprint / Face ID'
+              ? 'Enter your 4-digit PIN to unlock Suraksha AI'
               : step === 'SET_FIRST'
-              ? 'Create a PIN to protect your scam evidence & history'
-              : 'Re-enter your PIN to verify'}
+                ? 'Create a PIN to protect your saved evidence and scan history'
+                : 'Re-enter your PIN to confirm'}
           </Text>
         </View>
 
-        {/* 4 PIN Dots */}
         <View style={styles.pinDotsRow}>
           {[0, 1, 2, 3].map((index) => {
             const isFilled = pin.length > index;
@@ -136,9 +131,9 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
                 style={[
                   styles.pinDot,
                   {
-                    backgroundColor: isFilled ? '#10b981' : colors.surface,
-                    borderColor: isFilled ? '#10b981' : colors.border,
-                    transform: [{ scale: isFilled ? 1.2 : 1 }],
+                    backgroundColor: isFilled ? colors.primary : colors.surface,
+                    borderColor: isFilled ? colors.primary : colors.borderStrong,
+                    transform: [{ scale: isFilled ? 1.15 : 1 }],
                   },
                 ]}
               />
@@ -152,7 +147,6 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
           <View style={{ height: 20 }} />
         )}
 
-        {/* Numeric Keypad */}
         <View style={styles.keypad}>
           {[['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9']].map((row, rIdx) => (
             <View key={rIdx} style={styles.keyRow}>
@@ -169,14 +163,13 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
             </View>
           ))}
 
-          {/* Bottom Row: Biometrics, 0, Backspace */}
           <View style={styles.keyRow}>
             <TouchableOpacity
               onPress={handleBiometricPress}
               activeOpacity={0.7}
-              style={[styles.keyButton, styles.specialKey, { backgroundColor: colors.surface }]}
+              style={[styles.keyButton, styles.specialKey, { backgroundColor: colors.surfaceMuted }]}
             >
-              <Ionicons name="finger-print" size={26} color="#10b981" />
+              <Ionicons name="finger-print-outline" size={24} color={colors.primary} />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -190,7 +183,7 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
             <TouchableOpacity
               onPress={handleDelete}
               activeOpacity={0.7}
-              style={[styles.keyButton, styles.specialKey, { backgroundColor: colors.surface }]}
+              style={[styles.keyButton, styles.specialKey, { backgroundColor: colors.surfaceMuted }]}
             >
               <Ionicons name="backspace-outline" size={22} color={colors.textSecondary} />
             </TouchableOpacity>
@@ -199,7 +192,7 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
 
         {isSettingNewPin && onCloseSetting && (
           <TouchableOpacity onPress={onCloseSetting} style={styles.cancelBtn}>
-            <Text style={[styles.cancelBtnText, { color: colors.textMuted }]}>Cancel</Text>
+            <Text style={[styles.cancelBtnText, { color: colors.textSecondary }]}>Cancel</Text>
           </TouchableOpacity>
         )}
       </View>

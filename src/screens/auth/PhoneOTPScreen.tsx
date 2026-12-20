@@ -6,14 +6,17 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../store/authStore';
 import { useTheme } from '../../theme/ThemeContext';
 import { TYPOGRAPHY } from '../../theme/typography';
 import { RADIUS, SPACING, TOUCH_TARGET } from '../../theme/tokens';
 import { validateIndianPhone } from '../../services/auth/authService';
+import { PrimaryButton, ErrorMessage } from '../../components/ui';
 
 interface PhoneOTPScreenProps {
   onNavigateLogin: () => void;
@@ -28,6 +31,7 @@ export const PhoneOTPScreen: React.FC<PhoneOTPScreenProps> = ({ onNavigateLogin 
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [countdown, setCountdown] = useState(60);
+  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -45,7 +49,7 @@ export const PhoneOTPScreen: React.FC<PhoneOTPScreenProps> = ({ onNavigateLogin 
     setErrorMessage('');
     const validation = validateIndianPhone(phone);
     if (!validation.isValid) {
-      setErrorMessage(validation.error || 'Invalid phone number');
+      setErrorMessage(validation.error || 'Enter a valid 10-digit Indian mobile number.');
       return;
     }
 
@@ -55,6 +59,7 @@ export const PhoneOTPScreen: React.FC<PhoneOTPScreenProps> = ({ onNavigateLogin 
 
     if (res.success) {
       setFormattedPhone(res.formattedPhone);
+      setDevOtpHint(res.devOtp || null);
       setOtpSent(true);
       setCountdown(60);
     } else if (res.error) {
@@ -68,7 +73,6 @@ export const PhoneOTPScreen: React.FC<PhoneOTPScreenProps> = ({ onNavigateLogin 
     setOtp(newOtp);
     setErrorMessage('');
 
-    // Auto-advance
     if (val && index < 5) {
       inputRefs.current[index + 1]?.focus();
     }
@@ -83,7 +87,7 @@ export const PhoneOTPScreen: React.FC<PhoneOTPScreenProps> = ({ onNavigateLogin 
   const handleVerify = async () => {
     const fullOtp = otp.join('');
     if (fullOtp.length !== 6) {
-      setErrorMessage('Please enter the full 6-digit verification code');
+      setErrorMessage('Enter the 6-digit verification code.');
       return;
     }
 
@@ -97,169 +101,160 @@ export const PhoneOTPScreen: React.FC<PhoneOTPScreenProps> = ({ onNavigateLogin 
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={[styles.container, { backgroundColor: colors.background }]}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-    >
-      {/* Top Nav */}
-      <View style={styles.topNav}>
-        <TouchableOpacity onPress={onNavigateLogin} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={20} color={colors.textSecondary} />
-          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.textSecondary, marginLeft: 4 }]}>
-            Back to Email Sign In
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.header}>
-        <View style={[styles.iconBox, { backgroundColor: colors.primaryMuted, borderColor: colors.primary }]}>
-          <Ionicons name="phone-portrait-outline" size={28} color={colors.primaryLight} />
-        </View>
-        <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text, marginTop: SPACING.md }]}>
-          Instant Phone Verification
-        </Text>
-        <Text style={[TYPOGRAPHY.bodyRegular, { color: colors.textSecondary, marginTop: SPACING.xs, textAlign: 'center' }]}>
-          Secure passwordless sign-in via SMS OTP
-        </Text>
-      </View>
-
-      {/* Auth Card */}
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        {/* Error Alert */}
-        {!!errorMessage && (
-          <View style={[styles.errorBox, { backgroundColor: colors.dangerSurface, borderColor: colors.dangerBorder }]}>
-            <Ionicons name="alert-circle" size={16} color={colors.danger} style={{ marginRight: 6 }} />
-            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.dangerText, flex: 1 }]}>
-              {errorMessage}
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.container}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <TouchableOpacity onPress={onNavigateLogin} style={styles.backBtn}>
+            <Ionicons name="arrow-back" size={18} color={colors.textSecondary} />
+            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.textSecondary, marginLeft: 6 }]}>
+              Back to Sign in
             </Text>
+          </TouchableOpacity>
+
+          <View style={styles.header}>
+            <View
+              style={[
+                styles.iconBox,
+                { backgroundColor: colors.primarySoft, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons name="phone-portrait-outline" size={26} color={colors.primary} />
+            </View>
+            <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text, marginTop: SPACING.md }]}>
+              Sign in with phone
+            </Text>
+            <Text
+              style={[
+                TYPOGRAPHY.bodyRegular,
+                { color: colors.textSecondary, marginTop: SPACING.xs, textAlign: 'center' },
+              ]}
+            >
+              We will send a 6-digit verification code to confirm your number.
+            </Text>
+            {otpSent && devOtpHint && (
+              <Text style={[TYPOGRAPHY.caption, { color: colors.warning, marginTop: 8 }]}>
+                Development OTP code: {devOtpHint}
+              </Text>
+            )}
           </View>
-        )}
 
-        {!otpSent ? (
-          <>
-            <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary, marginBottom: SPACING.xs }]}>
-              INDIAN MOBILE NUMBER
-            </Text>
-            <View style={[styles.inputContainer, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
-              <View style={[styles.flagBadge, { borderColor: colors.border }]}>
-                <Text style={styles.flagEmoji}>🇮🇳</Text>
-                <Text style={[TYPOGRAPHY.bodyBold, { color: colors.text, marginLeft: 4 }]}>+91</Text>
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            {!!errorMessage && (
+              <View style={{ marginBottom: SPACING.md }}>
+                <ErrorMessage message={errorMessage} />
               </View>
-              <TextInput
-                value={phone}
-                onChangeText={(val) => {
-                  setPhone(val);
-                  setErrorMessage('');
-                }}
-                placeholder="98200 12345"
-                placeholderTextColor={colors.inputPlaceholder}
-                keyboardType="phone-pad"
-                maxLength={10}
-                style={[styles.input, { color: colors.inputText }]}
-              />
-            </View>
+            )}
 
-            <TouchableOpacity
-              onPress={handleSendOTP}
-              disabled={loading || phone.length < 10}
-              activeOpacity={0.85}
-              style={[
-                styles.primaryButton,
-                {
-                  backgroundColor: colors.primary,
-                  opacity: loading || phone.length < 10 ? 0.6 : 1,
-                },
-              ]}
-            >
-              {loading ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <>
-                  <Text style={[TYPOGRAPHY.buttonPrimary, { color: '#ffffff' }]}>Send 6-Digit OTP</Text>
-                  <Ionicons name="paper-plane-outline" size={16} color="#ffffff" />
-                </>
-              )}
-            </TouchableOpacity>
-          </>
-        ) : (
-          <>
-            <Text style={[TYPOGRAPHY.subText, { color: colors.textMuted, marginBottom: SPACING.md }]}>
-              Enter the 6-digit OTP dispatched to{' '}
-              <Text style={[TYPOGRAPHY.bodyBold, { color: colors.text }]}>{formattedPhone}</Text>
-            </Text>
-
-            {/* 6 Digit Boxes */}
-            <View style={styles.otpBoxesRow}>
-              {otp.map((digit, idx) => (
-                <TextInput
-                  key={idx}
-                  ref={(ref) => (inputRefs.current[idx] = ref)}
-                  value={digit}
-                  onChangeText={(val) => handleOtpChange(val, idx)}
-                  onKeyPress={(e) => handleKeyPress(e, idx)}
-                  keyboardType="number-pad"
-                  maxLength={1}
-                  selectTextOnFocus
+            {!otpSent ? (
+              <>
+                <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: 6 }]}>
+                  Mobile number
+                </Text>
+                <View
                   style={[
-                    styles.otpBox,
-                    {
-                      backgroundColor: colors.inputBg,
-                      borderColor: digit ? colors.primaryLight : colors.inputBorder,
-                      color: colors.inputText,
-                    },
+                    styles.inputContainer,
+                    { backgroundColor: colors.inputBg, borderColor: colors.inputBorder },
                   ]}
-                />
-              ))}
-            </View>
+                >
+                  <View style={[styles.prefixBadge, { borderRightColor: colors.border }]}>
+                    <Text style={[TYPOGRAPHY.bodyBold, { color: colors.text }]}>IN +91</Text>
+                  </View>
+                  <TextInput
+                    value={phone}
+                    onChangeText={(val) => {
+                      setPhone(val);
+                      setErrorMessage('');
+                    }}
+                    placeholder="98200 12345"
+                    placeholderTextColor={colors.inputPlaceholder}
+                    keyboardType="phone-pad"
+                    maxLength={10}
+                    style={[styles.input, { color: colors.inputText }]}
+                  />
+                </View>
 
-            <TouchableOpacity
-              onPress={handleVerify}
-              disabled={loading || otp.join('').length !== 6}
-              activeOpacity={0.85}
-              style={[
-                styles.primaryButton,
-                {
-                  backgroundColor: colors.primary,
-                  opacity: loading || otp.join('').length !== 6 ? 0.6 : 1,
-                  marginTop: SPACING.lg,
-                },
-              ]}
-            >
-              {loading ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <>
-                  <Text style={[TYPOGRAPHY.buttonPrimary, { color: '#ffffff' }]}>Verify & Launch Shield</Text>
-                  <Ionicons name="checkmark-circle" size={16} color="#ffffff" />
-                </>
-              )}
-            </TouchableOpacity>
-
-            {/* Resend OTP */}
-            <View style={styles.resendRow}>
-              {countdown > 0 ? (
-                <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>
-                  Resend code in {countdown}s
+                <View style={{ marginTop: SPACING.lg }}>
+                  <PrimaryButton
+                    label="Send verification code"
+                    icon="paper-plane-outline"
+                    onPress={handleSendOTP}
+                    loading={loading}
+                    disabled={phone.length < 10}
+                  />
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginBottom: SPACING.md }]}>
+                  Enter the 6-digit code sent to{' '}
+                  <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>{formattedPhone}</Text>
                 </Text>
-              ) : (
-                <TouchableOpacity onPress={handleSendOTP}>
-                  <Text style={[TYPOGRAPHY.caption, { color: colors.primaryLight, fontWeight: '800' }]}>
-                    Resend New OTP
-                  </Text>
-                </TouchableOpacity>
-              )}
 
-              <TouchableOpacity onPress={() => setOtpSent(false)}>
-                <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
-                  Change Number
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </>
-        )}
-      </View>
-    </ScrollView>
+                <View style={styles.otpBoxesRow}>
+                  {otp.map((digit, idx) => (
+                    <TextInput
+                      key={idx}
+                      ref={(ref) => (inputRefs.current[idx] = ref)}
+                      value={digit}
+                      onChangeText={(val) => handleOtpChange(val, idx)}
+                      onKeyPress={(e) => handleKeyPress(e, idx)}
+                      keyboardType="number-pad"
+                      maxLength={1}
+                      selectTextOnFocus
+                      style={[
+                        styles.otpBox,
+                        {
+                          backgroundColor: colors.inputBg,
+                          borderColor: digit ? colors.primary : colors.inputBorder,
+                          color: colors.inputText,
+                        },
+                      ]}
+                    />
+                  ))}
+                </View>
+
+                <View style={{ marginTop: SPACING.lg }}>
+                  <PrimaryButton
+                    label="Verify and continue"
+                    icon="checkmark-circle-outline"
+                    onPress={handleVerify}
+                    loading={loading}
+                    disabled={otp.join('').length !== 6}
+                  />
+                </View>
+
+                <View style={styles.resendRow}>
+                  {countdown > 0 ? (
+                    <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>
+                      Resend code in {countdown}s
+                    </Text>
+                  ) : (
+                    <TouchableOpacity onPress={handleSendOTP}>
+                      <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primary }]}>
+                        Resend code
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
+                  <TouchableOpacity onPress={() => setOtpSent(false)}>
+                    <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.textSecondary }]}>
+                      Change number
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 };
 
@@ -267,95 +262,68 @@ const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
     paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.xxl,
-    paddingBottom: SPACING.xxl,
+    paddingVertical: SPACING.lg,
     justifyContent: 'center',
-  },
-  topNav: {
-    marginBottom: SPACING.md,
   },
   backBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
+    marginBottom: SPACING.lg,
   },
   header: {
     alignItems: 'center',
-    marginBottom: SPACING.xl,
+    marginBottom: SPACING.lg,
   },
   iconBox: {
-    width: 58,
-    height: 58,
+    width: 56,
+    height: 56,
     borderRadius: RADIUS.lg,
-    borderWidth: 1.5,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   card: {
-    borderRadius: RADIUS.xl,
-    padding: SPACING.xl,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.lg,
     borderWidth: 1,
-    elevation: 3,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: SPACING.md,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    marginBottom: SPACING.lg,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: RADIUS.md,
     borderWidth: 1,
+    height: TOUCH_TARGET.inputHeight,
     paddingHorizontal: SPACING.md,
-    marginBottom: SPACING.lg,
-    minHeight: TOUCH_TARGET.minHeight,
   },
-  flagBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingRight: SPACING.sm,
+  prefixBadge: {
     borderRightWidth: 1,
+    paddingRight: SPACING.sm,
     marginRight: SPACING.sm,
-  },
-  flagEmoji: {
-    fontSize: 16,
   },
   input: {
     flex: 1,
     fontSize: 15,
-    fontFamily: 'monospace',
-  },
-  primaryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: TOUCH_TARGET.minHeight,
-    borderRadius: RADIUS.md,
-    gap: SPACING.xs,
+    height: '100%',
   },
   otpBoxesRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 6,
-    marginVertical: SPACING.sm,
+    gap: 8,
   },
   otpBox: {
     flex: 1,
-    height: 52,
+    height: 48,
     borderRadius: RADIUS.md,
     borderWidth: 1.5,
     textAlign: 'center',
-    fontSize: 20,
-    fontWeight: '800',
-    fontFamily: 'monospace',
+    fontSize: 18,
+    fontWeight: '600',
   },
   resendRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: SPACING.lg,
+    marginTop: SPACING.md,
   },
 });

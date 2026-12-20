@@ -1,79 +1,66 @@
-import { EvidenceItem, RiskLevel, ScanType } from '../../types/security';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { EvidenceItem } from '../../types/security';
+import { sha256Hex } from '../../utils/crypto';
 
-const STORAGE_KEY = 'suraksha_evidence_vault';
+const STORAGE_KEY = 'suraksha_evidence_vault_v2';
 
-export const INITIAL_EVIDENCE_ITEMS: EvidenceItem[] = [
-  {
-    id: 'ev-101',
-    caseReferenceId: 'SAI-EV-84920',
-    title: 'Fake Mumbai Police Skype Call Screenshot & Log',
-    scamCategory: 'Digital Arrest / Police Extortion',
-    type: 'CALL_GUARD',
-    content: 'Caller claimed DCP Mumbai Police rank and showed fake Maharashtra Police insignia on video call. Demanded ₹80,000 via UPI.',
-    riskLevel: 'CRITICAL',
-    dateAdded: 'Yesterday, 4:15 PM',
-    notes: 'Caller Skype ID was @mumbai.cyber.police.official (fake). Caller disconnected when asked for official station landline.',
-    tags: ['Digital Arrest', 'Police Impersonation', 'UPI Extortion'],
-    isEncrypted: true
-  },
-  {
-    id: 'ev-102',
-    caseReferenceId: 'SAI-EV-71932',
-    title: 'SBI YONO KYC Suspension Phishing SMS',
-    scamCategory: 'Bank KYC Expiry & Account Block',
-    type: 'TEXT',
-    content: 'Dear Customer, aapka SBI YONO account block hone wala hai today. Turant KYC update karne ke liye iss link par click kare: http://sbi-secure-yono-update.in/verify',
-    riskLevel: 'HIGH',
-    dateAdded: '3 days ago',
-    notes: 'Received from sender ID VK-SBINB-441. Link redirected to a fake credential harvester.',
-    tags: ['SBI Phishing', 'SMS Blaster', 'Hinglish Scam'],
-    isEncrypted: true
+export interface StoredEvidenceItem extends EvidenceItem {
+  sha256Fingerprint?: string;
+}
+
+export async function getLocalEvidence(): Promise<StoredEvidenceItem[]> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
   }
-];
-
-let inMemoryEvidence = [...INITIAL_EVIDENCE_ITEMS];
-
-export function getStoredEvidence(): EvidenceItem[] {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_EVIDENCE_ITEMS));
-        return INITIAL_EVIDENCE_ITEMS;
-      }
-      return JSON.parse(raw);
-    }
-  } catch (e) {}
-  return inMemoryEvidence;
 }
 
-export function saveEvidenceItem(item: Omit<EvidenceItem, 'id' | 'caseReferenceId' | 'dateAdded' | 'isEncrypted'>): EvidenceItem {
-  const current = getStoredEvidence();
-  const newItem: EvidenceItem = {
+export async function saveLocalEvidence(
+  item: Omit<StoredEvidenceItem, 'id' | 'caseReferenceId' | 'dateAdded' | 'isEncrypted'> & {
+    id?: string;
+    caseReferenceId?: string;
+    dateAdded?: string;
+  }
+): Promise<{ item: StoredEvidenceItem; isDuplicate: boolean }> {
+  const current = await getLocalEvidence();
+  const fpSource = (item.content || item.mediaUri || item.title || '').trim().toLowerCase();
+  const sha256Fingerprint = item.sha256Fingerprint || sha256Hex(fpSource || String(Date.now()));
+
+  const existing = current.find((e) => e.sha256Fingerprint === sha256Fingerprint);
+  if (existing) {
+    return { item: existing, isDuplicate: true };
+  }
+
+  const newItem: StoredEvidenceItem = {
     ...item,
-    id: `ev-${Date.now()}`,
-    caseReferenceId: `SAI-EV-${Math.floor(10000 + Math.random() * 90000)}`,
-    dateAdded: 'Just now',
-    isEncrypted: true
+    id: item.id || `ev-${Date.now()}`,
+    caseReferenceId: item.caseReferenceId || `SAI-EV-${Math.floor(10000 + Math.random() * 90000)}`,
+    dateAdded: item.dateAdded || new Date().toISOString().split('T')[0],
+    isEncrypted: true,
+    sha256Fingerprint,
   };
+
   const updated = [newItem, ...current];
-  inMemoryEvidence = updated;
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    }
-  } catch (e) {}
-  return newItem;
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  } catch {}
+  return { item: newItem, isDuplicate: false };
 }
 
-export function deleteEvidenceItem(id: string): void {
-  const current = getStoredEvidence();
+export async function deleteLocalEvidence(id: string): Promise<void> {
+  const current = await getLocalEvidence();
   const updated = current.filter((i) => i.id !== id);
-  inMemoryEvidence = updated;
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    }
-  } catch (e) {}
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  } catch {}
 }
 
+export async function replaceLocalEvidence(items: StoredEvidenceItem[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  } catch {}
+}

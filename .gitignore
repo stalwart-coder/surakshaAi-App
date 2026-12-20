@@ -19,3 +19,21 @@ android/app/debug.keystore
 
 # macOS
 .DS_Store
+
+# Project Report Screenshots (do not push to GitHub)
+screenshots of app/
+
+# Environment & Secrets
+.env
+server/.env
+
+# Tesseract OCR Language Models & Temporary Uploads
+*.traineddata
+storage_vault/temp/
+
+# Local JSON Database (contains user records/hashes)
+data/suraksha_db.json
+data/*.tmp
+
+# Built APKs
+*.apk

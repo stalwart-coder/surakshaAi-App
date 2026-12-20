@@ -8,12 +8,13 @@ import { TYPOGRAPHY } from '../../theme/typography';
 interface RiskBadgeProps {
   level: RiskLevel;
   size?: 'sm' | 'md' | 'lg';
+  compact?: boolean;
   showIcon?: boolean;
 }
 
-export const RiskBadgeNative: React.FC<RiskBadgeProps> = ({ level, size = 'md', showIcon = true }) => {
+export const RiskBadgeNative: React.FC<RiskBadgeProps> = ({ level, size = 'md', compact = false, showIcon = true }) => {
   const token = RISK_TOKENS[level] || RISK_TOKENS.LOW;
-  const isSmall = size === 'sm';
+  const isSmall = compact || size === 'sm';
   const isLarge = size === 'lg';
 
   return (
@@ -41,7 +42,7 @@ export const RiskBadgeNative: React.FC<RiskBadgeProps> = ({ level, size = 'md', 
           TYPOGRAPHY.riskLabel,
           {
             color: token.color,
-            fontSize: isSmall ? 9 : isLarge ? 12 : 10,
+            fontSize: isSmall ? 11 : isLarge ? 13 : 12,
           },
         ]}
       >

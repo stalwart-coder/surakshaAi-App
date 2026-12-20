@@ -7,7 +7,7 @@ import { TYPOGRAPHY } from '../../theme/typography';
 import { RADIUS, SPACING } from '../../theme/tokens';
 
 export const ProtectionStatusNative: React.FC = () => {
-  const { protectionActive, toggleProtection, t, dailyStats } = useSecurity();
+  const { protectionActive, toggleProtection, dailyStats } = useSecurity();
   const { colors } = useTheme();
 
   return (
@@ -16,39 +16,36 @@ export const ProtectionStatusNative: React.FC = () => {
         styles.card,
         {
           backgroundColor: colors.card,
-          borderColor: protectionActive ? colors.primary : colors.warning,
+          borderColor: protectionActive ? colors.successBorder : colors.border,
         },
       ]}
     >
-      {/* Top Status Header */}
       <View style={styles.topRow}>
         <View style={styles.iconAndText}>
           <View
             style={[
               styles.iconWrapper,
               {
-                backgroundColor: protectionActive ? colors.primaryMuted : colors.warningSurface,
-                borderColor: protectionActive ? colors.primary : colors.warning,
+                backgroundColor: protectionActive ? colors.successSoft : colors.surfaceMuted,
+                borderColor: protectionActive ? colors.successBorder : colors.border,
               },
             ]}
           >
             <Ionicons
-              name={protectionActive ? 'shield-checkmark' : 'shield-half'}
-              size={26}
-              color={protectionActive ? colors.primaryLight : colors.warning}
+              name={protectionActive ? 'shield-checkmark-outline' : 'shield-outline'}
+              size={22}
+              color={protectionActive ? colors.success : colors.textMuted}
             />
           </View>
 
           <View style={styles.textContainer}>
-            <View style={styles.badgeRow}>
-              <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text }]}>
-                {protectionActive ? t.protectionActive : t.protectionAttention}
-              </Text>
-            </View>
-            <Text style={[TYPOGRAPHY.subText, { color: colors.textMuted, marginTop: 2 }]}>
+            <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text }]}>
+              {protectionActive ? 'Background monitoring active' : 'Background monitoring paused'}
+            </Text>
+            <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginTop: 2 }]}>
               {protectionActive
-                ? t.protectionStatusDesc
-                : 'Protection paused. Tap switch to activate automatic background heuristics.'}
+                ? 'Incoming SMS and chat alerts are screened locally.'
+                : 'Enable monitoring to check incoming messages.'}
             </Text>
           </View>
         </View>
@@ -57,33 +54,40 @@ export const ProtectionStatusNative: React.FC = () => {
           value={protectionActive}
           onValueChange={toggleProtection}
           trackColor={{ false: colors.borderStrong, true: colors.primary }}
-          thumbColor="#ffffff"
+          thumbColor="#FFFFFF"
         />
       </View>
 
-      {/* Metrics Row */}
-      <View style={[styles.metricsRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <View
+        style={[
+          styles.metricsRow,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
         <View style={styles.metricBox}>
-          <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary }]}>MESSAGES</Text>
-          <Text style={[TYPOGRAPHY.statNumber, { color: colors.text }]}>{dailyStats.messagesAnalyzed}</Text>
+          <Text style={[TYPOGRAPHY.statNumber, { color: colors.text }]}>
+            {dailyStats.messagesAnalyzed}
+          </Text>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Messages checked</Text>
         </View>
-
         <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
-
         <View style={styles.metricBox}>
-          <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.danger }]}>BLOCKED</Text>
-          <Text style={[TYPOGRAPHY.statNumber, { color: colors.danger }]}>
+          <Text
+            style={[
+              TYPOGRAPHY.statNumber,
+              { color: dailyStats.threatsBlocked > 0 ? colors.danger : colors.success },
+            ]}
+          >
             {dailyStats.threatsBlocked}
           </Text>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Threats flagged</Text>
         </View>
-
         <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
-
         <View style={styles.metricBox}>
-          <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.accentBlue }]}>LINKS</Text>
-          <Text style={[TYPOGRAPHY.statNumber, { color: colors.accentBlue }]}>
+          <Text style={[TYPOGRAPHY.statNumber, { color: colors.primary }]}>
             {dailyStats.linksInspected}
           </Text>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Links checked</Text>
         </View>
       </View>
     </View>
@@ -92,42 +96,37 @@ export const ProtectionStatusNative: React.FC = () => {
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: RADIUS.xl,
-    padding: SPACING.lg,
-    borderWidth: 1.5,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.md,
+    borderWidth: 1,
     marginVertical: SPACING.xs,
-    elevation: 3,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: SPACING.sm,
   },
   iconAndText: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    paddingRight: SPACING.xs,
   },
   iconWrapper: {
-    width: 46,
-    height: 46,
-    borderRadius: RADIUS.lg,
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.md,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1.5,
+    borderWidth: 1,
     marginRight: SPACING.md,
   },
   textContainer: {
     flex: 1,
   },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
   metricsRow: {
     flexDirection: 'row',
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.md,
     paddingVertical: SPACING.sm,
     marginTop: SPACING.md,
     borderWidth: 1,
@@ -135,6 +134,7 @@ const styles = StyleSheet.create({
   metricBox: {
     flex: 1,
     alignItems: 'center',
+    gap: 2,
   },
   metricDivider: {
     width: 1,

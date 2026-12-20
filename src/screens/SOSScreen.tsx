@@ -18,7 +18,7 @@ const BANK_FREEZE_DIRECTORY = [
 const SCENARIOS = [
   {
     id: 'police-arrest',
-    label: '👮 Police / CBI Digital Arrest',
+    label: 'Police / CBI Digital Arrest',
     pauseReason: 'Scammer is threatening arrest, fake court trials, or warrants over video call to force money transfer.',
     checklist: [
       'Real Indian Police / CBI NEVER conduct arrests, trials, or bail settlements over Skype or WhatsApp calls.',
@@ -30,7 +30,7 @@ const SCENARIOS = [
   },
   {
     id: 'family-emergency',
-    label: '👨‍👩‍👦 Family in Jail / Hospital',
+    label: 'Family Emergency Call',
     pauseReason: 'Scammer claims your son/daughter is arrested or critically injured in hospital.',
     checklist: [
       'Call your family member directly on their known saved phone number.',
@@ -42,7 +42,7 @@ const SCENARIOS = [
   },
   {
     id: 'bank-kyc',
-    label: '🏦 Bank Account Freeze / KYC Block',
+    label: 'Bank Account / KYC Block',
     pauseReason: 'Scammer threatens that your bank account or card will be permanently blocked today.',
     checklist: [
       'Do NOT click any SMS/WhatsApp link or download any .apk file.',
@@ -53,7 +53,7 @@ const SCENARIOS = [
   },
   {
     id: 'courier-customs',
-    label: '📦 Courier / Customs Contraband',
+    label: 'Courier / Customs Seizure',
     pauseReason: 'Scammer claims a parcel in your name was seized with illegal drugs or passports.',
     checklist: [
       'You did not send any illegal parcel. This is a mass automated extortion script.',
@@ -85,10 +85,10 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   };
 
   const handleBroadcastFamilySOS = () => {
-    const sosMessage = `🚨 *EMERGENCY SURAKSHA SOS ALERT*\n\nI am currently being targeted by a suspicious extortion/fraud call claiming to be authorities. \n\n⚠️ *I have triggered Suraksha AI Anti-Extortion Protocol.* Please call me or verify before sending any money on my behalf.`;
+    const sosMessage = `EMERGENCY ALERT: I am currently on a suspicious call where the caller is claiming to be an official or demanding money. Please call me back directly to verify before acting on any request.`;
     const url = `whatsapp://send?text=${encodeURIComponent(sosMessage)}`;
     Linking.openURL(url).catch(() => {
-      Share.share({ message: sosMessage }).catch(() => {});
+      Share.share({ message: sosMessage }).catch(() => { });
     });
   };
 
@@ -104,8 +104,8 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             <Ionicons name="warning" size={22} color="#ffffff" />
           </View>
           <View>
-            <Text style={[styles.headerTitle, { color: colors.text }]}>Suraksha SOS Command</Text>
-            <Text style={[styles.headerSubtitle, { color: colors.danger }]}>ANTI-EXTORTION PAUSE PROTOCOL</Text>
+            <Text style={[styles.headerTitle, { color: colors.text }]}>Emergency Help</Text>
+            <Text style={[styles.headerSubtitle, { color: colors.danger }]}>STOP · Verify before acting</Text>
           </View>
         </View>
 
@@ -131,9 +131,9 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
           </View>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={styles.callCardMainHeading}>DIAL 1930 HELPLINE</Text>
+              <Text style={styles.callCardMainHeading}>Call 1930 Cyber Helpline</Text>
               <View style={styles.tollFreeBadge}>
-                <Text style={styles.tollFreeBadgeText}>TOLL-FREE</Text>
+                <Text style={styles.tollFreeBadgeText}>Toll-free</Text>
               </View>
             </View>
             <Text style={styles.callCardSubtext}>
@@ -157,7 +157,7 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.broadcastTitle, { color: colors.text }]}>
-            1-Tap WhatsApp Family SOS Broadcast
+            Alert family on WhatsApp
           </Text>
           <Text style={[styles.broadcastDesc, { color: colors.textMuted }]}>
             Alert family group immediately that you are on a suspicious call
@@ -169,7 +169,7 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
       {/* 1-Tap Emergency Bank Freeze Directory */}
       <View style={{ marginTop: SPACING.md }}>
         <Text style={[styles.sectionHeading, { color: colors.textSecondary }]}>
-          1-TAP EMERGENCY BANK ACCOUNT & UPI FREEZE
+          Emergency bank &amp; UPI helplines
         </Text>
         <Text style={[styles.sectionSubHeading, { color: colors.textMuted }]}>
           If you shared an OTP or money was debited, freeze immediately:
@@ -190,7 +190,7 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
                 {item.bank.split(' ')[0]} {item.bank.split(' ')[1] || ''}
               </Text>
               <Text style={[styles.bankTileDial, { color: colors.danger }]}>
-                📞 {item.dial}
+                {item.dial}
               </Text>
             </TouchableOpacity>
           ))}
@@ -200,7 +200,7 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
       {/* Scenario Selector Tabs */}
       <View style={{ marginTop: SPACING.md }}>
         <Text style={[styles.sectionHeading, { color: colors.textSecondary }]}>
-          SELECT YOUR EXTORTION THREAT TYPE:
+          Select what the caller is claiming
         </Text>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scenarioPillsRow}>
@@ -252,7 +252,7 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
         <View style={styles.guidanceTop}>
           <Ionicons name="information-circle" size={20} color={colors.danger} style={{ marginRight: 6 }} />
           <Text style={[styles.guidanceTitle, { color: colors.danger }]}>
-            HOW THE SCAM WORKS:
+            How this scam works
           </Text>
         </View>
         <Text style={[styles.guidanceReason, { color: colors.text }]}>
@@ -261,7 +261,7 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
 
         {/* Step by step checklist */}
         <Text style={[styles.checklistSectionLabel, { color: colors.textSecondary }]}>
-          IMMEDIATE ACTION PROTOCOL (CHECK EACH STEP):
+          Verification checklist
         </Text>
 
         <View style={{ gap: 8, marginTop: 6 }}>

@@ -16,6 +16,25 @@ const EVIDENCE_VAULT = path.join(BASE_VAULT, 'evidence');
 // In-memory signed tokens for secure file retrieval
 const signedTokens = new Map();
 
+// Periodic cleanup of expired signed download tokens and orphaned temp uploads (>1h)
+setInterval(() => {
+  const now = Date.now();
+  for (const [tok, data] of signedTokens.entries()) {
+    if (now > data.expiresAt) signedTokens.delete(tok);
+  }
+  try {
+    if (fs.existsSync(TEMP_VAULT)) {
+      for (const file of fs.readdirSync(TEMP_VAULT)) {
+        const full = path.join(TEMP_VAULT, file);
+        const st = fs.statSync(full);
+        if (st.isFile() && now - st.mtimeMs > 60 * 60 * 1000) {
+          fs.unlinkSync(full);
+        }
+      }
+    }
+  } catch {}
+}, 15 * 60 * 1000).unref();
+
 class StorageEngine {
   constructor() {
     this.allowedImageMimes = ['image/jpeg', 'image/png', 'image/webp'];

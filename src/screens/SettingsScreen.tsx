@@ -6,6 +6,9 @@ import { useAuth } from '../store/authStore';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING } from '../theme/tokens';
+import { confirmAction, showAlert } from '../utils/alerts';
+import { surakshaStorage } from '../services/storage/asyncStorage';
+import { appLockService } from '../services/auth/appLockService';
 
 interface SettingsScreenProps {
   onOpenFamily: () => void;
@@ -28,39 +31,44 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onOpenSetPin,
   onOpenDiagnostics,
 }) => {
-  const { preferences, updatePreferences, updatePermission, language, setLanguage } = useSecurity();
+  const { preferences, updatePreferences, updatePermission, language, setLanguage, familyMembers, clearLocalData } = useSecurity();
   const { user, logout, toggleBiometric } = useAuth();
   const { mode, setThemeMode, colors } = useTheme();
 
   const handleClearCache = () => {
-    Alert.alert(
+    confirmAction(
       'Clear Local Security Cache',
-      'This will wipe temporary OCR buffers and reset on-device analysis tokens. Continue?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Clear All',
-          style: 'destructive',
-          onPress: () => {
-            Alert.alert('Cache Cleared', 'Local security cache was wiped completely.');
-          },
-        },
-      ]
+      'This will wipe local scan history and alert cache on this device. Continue?',
+      async () => {
+        await surakshaStorage.clearAll();
+        await clearLocalData();
+        showAlert('Cache Cleared', 'Local security cache and analysis history have been cleared.');
+      },
+      'Clear All',
+      true
     );
   };
 
   const handleLogout = () => {
-    Alert.alert(
+    confirmAction(
       'Sign Out of Suraksha AI',
-      'Are you sure you want to sign out? Your encrypted on-device locker will remain safe.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Sign Out',
-          style: 'destructive',
-          onPress: logout,
-        },
-      ]
+      'Are you sure you want to sign out? Your stored evidence remains safe.',
+      logout,
+      'Sign Out',
+      true
+    );
+  };
+
+  const handleRemovePin = () => {
+    confirmAction(
+      'Disable App Lock PIN',
+      'Remove your 4-digit App Lock PIN?',
+      async () => {
+        await appLockService.removePin();
+        showAlert('PIN Removed', 'App Lock PIN has been disabled.');
+      },
+      'Remove PIN',
+      true
     );
   };
 
@@ -70,9 +78,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.header}>
-        <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Privacy & Settings</Text>
+        <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Profile & Settings</Text>
         <Text style={[TYPOGRAPHY.bodyRegular, { color: colors.textSecondary, marginTop: 2 }]}>
-          Manage on-device security, theme, language & session
+          Manage security preferences, theme, and account session
         </Text>
       </View>
 
@@ -106,7 +114,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         >
           <Ionicons name="people" size={18} color={colors.accentBlue} />
           <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: colors.text, marginTop: 4 }]}>Family Circle</Text>
-          <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>3 Protected</Text>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>
+            {familyMembers.length} {familyMembers.length === 1 ? 'Member' : 'Members'}
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -131,15 +141,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       {/* Auto Protection — Real Feature */}
       <TouchableOpacity
         onPress={onOpenAutoProtection}
-        style={[styles.autoProtectCard, { backgroundColor: '#1e1b4b', borderColor: '#6366f1' }]}
+        style={[styles.autoProtectCard, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}
         activeOpacity={0.8}
       >
-        <View style={[styles.autoProtectIcon, { backgroundColor: 'rgba(99,102,241,0.25)' }]}>
-          <Ionicons name="shield-checkmark" size={22} color="#a5b4fc" />
+        <View style={[styles.autoProtectIcon, { backgroundColor: colors.primary }]}>
+          <Ionicons name="shield-checkmark-outline" size={20} color="#ffffff" />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: '#e0e7ff' }]}>Automatic Protection</Text>
-          <Text style={[TYPOGRAPHY.caption, { color: '#a5b4fc' }]}>SMS, WhatsApp, Call Guard & Clipboard monitoring</Text>
+          <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text }]}>Notification & Call Monitoring</Text>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Manage SMS, WhatsApp, and Call Guard permissions</Text>
         </View>
         <Ionicons name="chevron-forward" size={16} color="#6366f1" />
       </TouchableOpacity>
@@ -161,7 +171,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.sectionHeader}>
           <Ionicons name="moon" size={16} color={colors.accentAmber} style={{ marginRight: 6 }} />
-          <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary }]}>APPEARANCE THEME</Text>
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>Appearance</Text>
         </View>
 
         <View style={styles.langGrid}>
@@ -207,7 +217,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.sectionHeader}>
           <Ionicons name="language" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
-          <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary }]}>APPLICATION LANGUAGE</Text>
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>Language</Text>
         </View>
 
         <View style={styles.langGrid}>
@@ -247,7 +257,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.sectionHeader}>
           <Ionicons name="finger-print-outline" size={16} color={colors.accentPurple} style={{ marginRight: 6 }} />
-          <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary }]}>APP LOCK & BIOMETRICS</Text>
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>App Lock</Text>
         </View>
 
         <View style={styles.switchRow}>
@@ -265,16 +275,29 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </View>
 
         {onOpenSetPin && (
-          <TouchableOpacity
-            onPress={onOpenSetPin}
-            activeOpacity={0.75}
-            style={[styles.pinSetBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          >
-            <Ionicons name="key-outline" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
-            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>Set / Change 4-Digit PIN</Text>
-            <View style={{ flex: 1 }} />
-            <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
-          </TouchableOpacity>
+          <View style={{ gap: 8 }}>
+            <TouchableOpacity
+              onPress={onOpenSetPin}
+              activeOpacity={0.75}
+              style={[styles.pinSetBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            >
+              <Ionicons name="key-outline" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
+              <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>Set / Change 4-Digit PIN</Text>
+              <View style={{ flex: 1 }} />
+              <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleRemovePin}
+              activeOpacity={0.75}
+              style={[styles.pinSetBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            >
+              <Ionicons name="lock-open-outline" size={16} color={colors.danger} style={{ marginRight: 6 }} />
+              <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.danger }]}>Disable / Remove PIN</Text>
+              <View style={{ flex: 1 }} />
+              <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
         )}
       </View>
 
@@ -286,11 +309,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       >
         <View style={styles.sectionHeader}>
           <Ionicons name="shield-checkmark" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
-          <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary }]}>
-            AUTOMATIC PROTECTION
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
+            Background Protection
           </Text>
           <View style={{ flex: 1 }} />
-          <Text style={[TYPOGRAPHY.caption, { color: colors.primary }]}>Manage →</Text>
+          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primary }]}>Manage</Text>
         </View>
         <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 4 }]}>
           SMS scanning, WhatsApp protection, Live Call Guard, and clipboard monitoring
@@ -306,11 +329,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         >
           <View style={styles.sectionHeader}>
             <Ionicons name="code-working" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
-            <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary }]}>
-              DEVELOPER DIAGNOSTICS
+            <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
+              System Diagnostics
             </Text>
             <View style={{ flex: 1 }} />
-            <Text style={[TYPOGRAPHY.caption, { color: colors.primary }]}>Inspect →</Text>
+            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primary }]}>Inspect</Text>
           </View>
           <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 4 }]}>
             Live native listener status, permission status, telemetry and test triggers
@@ -324,7 +347,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         style={[styles.clearBtn, { backgroundColor: colors.card, borderColor: colors.dangerBorder }]}
       >
         <Ionicons name="trash-outline" size={16} color={colors.danger} />
-        <Text style={[TYPOGRAPHY.buttonSecondary, { color: colors.danger }]}>Clear Local Analysis History</Text>
+        <Text style={[TYPOGRAPHY.buttonSecondary, { color: colors.danger }]}>Clear Local Scan History</Text>
       </TouchableOpacity>
     </ScrollView>
   );

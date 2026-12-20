@@ -18,6 +18,7 @@ import { sendAssistantMessage, fetchAssistantHistory, clearAssistantHistory } fr
 import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING, TOUCH_TARGET } from '../theme/tokens';
+import { confirmAction } from '../utils/alerts';
 
 interface ChatMessage {
   id: string;
@@ -33,17 +34,17 @@ const INITIAL_MESSAGES: ChatMessage[] = [
   {
     id: 'm-1',
     sender: 'assistant',
-    text: 'Namaste! I am your Suraksha AI Safety Assistant, connected to real-time anti-extortion intelligence.\n\nIf you received a suspicious call, extortion demand, or suspect a scam, ask me for immediate guidance or tap a scenario below.',
+    text: "Hello! I'm your SURAKSHA AI Assistant. I can help you understand suspicious messages, identify potential online fraud, interpret scan results and use the security features of your app. How can I help you stay safe today?",
     timestamp: 'Just now',
   },
 ];
 
 const SUGGESTIONS = [
+  'How do I use SURAKSHA AI features?',
   'I shared my bank OTP with someone',
   'Someone says they are CBI police on video call',
-  'Received SMS saying power will be cut tonight',
-  'Caller says my family member is in jail',
-  'I clicked a suspicious website link',
+  'Is scanning a QR code to receive money safe?',
+  'Mera UPI fraud ho gaya, ab kya karoon?',
 ];
 
 export const AssistantScreen: React.FC = () => {
@@ -70,7 +71,7 @@ export const AssistantScreen: React.FC = () => {
             }))
           );
         }
-      } catch (e) {}
+      } catch (e) { }
     })();
   }, []);
 
@@ -117,9 +118,9 @@ export const AssistantScreen: React.FC = () => {
         {
           id: `a-${Date.now()}`,
           sender: 'assistant',
-          text: '⚠️ Network disconnected. Remember: Genuine police, courts, and banks NEVER demand immediate money transfers over Skype/WhatsApp or request OTPs.',
+          text: 'Network unavailable. Official authorities and banks never ask for OTPs or urgent money transfers over messaging or video calls.',
           timestamp: 'Just now',
-          actionSteps: ['Dial 1930 Cyber Fraud Helpline immediately.'],
+          actionSteps: ['Call 1930 Cybercrime Helpline if you suspect financial fraud.'],
         },
       ]);
     } finally {
@@ -128,17 +129,16 @@ export const AssistantScreen: React.FC = () => {
   };
 
   const handleClear = () => {
-    Alert.alert('Clear Chat', 'Delete conversation history from secure backend?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Clear All',
-        style: 'destructive',
-        onPress: async () => {
-          await clearAssistantHistory();
-          setMessages(INITIAL_MESSAGES);
-        },
+    confirmAction(
+      'Clear Chat',
+      'Delete conversation history from secure backend?',
+      async () => {
+        await clearAssistantHistory();
+        setMessages(INITIAL_MESSAGES);
       },
-    ]);
+      'Clear All',
+      true
+    );
   };
 
   const dialHelpline = (num: string) => {
@@ -180,11 +180,11 @@ export const AssistantScreen: React.FC = () => {
           >
             <Text
               style={[
-                TYPOGRAPHY.sectionTitle,
-                { color: msg.isUrgent ? colors.danger : colors.primaryLight, marginBottom: 4 },
+                TYPOGRAPHY.label,
+                { color: msg.isUrgent ? colors.danger : colors.primary, marginBottom: 4 },
               ]}
             >
-              {msg.isUrgent ? '🛑 IMMEDIATE ACTION REQUIRED:' : 'RECOMMENDED NEXT STEPS:'}
+              {msg.isUrgent ? 'Immediate steps' : 'Recommended next steps'}
             </Text>
             {msg.actionSteps.map((st, idx) => (
               <Text
@@ -230,13 +230,13 @@ export const AssistantScreen: React.FC = () => {
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
           <View style={styles.titleRow}>
-            <View style={[styles.botIcon, { backgroundColor: colors.primaryMuted, borderColor: colors.primary }]}>
-              <Ionicons name="sparkles" size={18} color={colors.primaryLight} />
+            <View style={[styles.botIcon, { backgroundColor: colors.primarySoft, borderColor: colors.border }]}>
+              <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
             </View>
             <View>
-              <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Suraksha AI Assistant</Text>
-              <Text style={[TYPOGRAPHY.bodyRegular, { color: colors.textSecondary, marginTop: 2 }]}>
-                Real-time scam guidance & anti-extortion triage
+              <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>AI Safety Assistant</Text>
+              <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+                Guidance is informational. Dial 1930 for official emergency help.
               </Text>
             </View>
           </View>
@@ -257,9 +257,9 @@ export const AssistantScreen: React.FC = () => {
           ListFooterComponent={
             isTyping ? (
               <View style={[styles.typingBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <ActivityIndicator size="small" color={colors.primaryLight} style={{ marginRight: 6 }} />
-                <Text style={[TYPOGRAPHY.caption, { color: colors.primaryLight, fontStyle: 'italic' }]}>
-                  Suraksha AI is processing anti-extortion checks...
+                <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 6 }} />
+                <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
+                  Generating response...
                 </Text>
               </View>
             ) : null

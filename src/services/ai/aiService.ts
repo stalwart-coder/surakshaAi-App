@@ -57,7 +57,7 @@ function generateOfflineAssistantReply(query: string): AssistantResponse {
 
   if (lower.includes('otp') && (lower.includes('shared') || lower.includes('given') || lower.includes('gave'))) {
     return {
-      reply: '🛑 URGENT ACTION REQUIRED: You shared a sensitive OTP. Freeze compromised payment channels immediately.',
+      reply: 'Urgent: Do not share any further codes. Freeze compromised cards or payment accounts immediately.',
       isUrgent: true,
       recommendedHelpline: '1930',
       actionSteps: [
@@ -71,7 +71,7 @@ function generateOfflineAssistantReply(query: string): AssistantResponse {
 
   if (lower.includes('police') || lower.includes('cbi') || lower.includes('arrest') || lower.includes('skype')) {
     return {
-      reply: '🛑 DIGITAL ARREST SCAM DETECTED: Real police officers never hold video trials or demand funds over Skype.',
+      reply: 'Potential Digital Arrest scam: Real police or government officials never conduct trials or demand money over video calls.',
       isUrgent: true,
       recommendedHelpline: '1930',
       actionSteps: [

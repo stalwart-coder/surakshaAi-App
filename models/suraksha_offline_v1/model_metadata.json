@@ -1,0 +1,26 @@
+{
+  "model_name": "Suraksha Offline Model v1.0",
+  "version": "1.0.0",
+  "training_date": "2026-12-16T14:58:19.808614+00:00",
+  "dataset_version": "suraksha-multilingual-dedup-v1 (UCI + anmolshrivastav/MIT + chinna887/Apache2 + bolewara/CCBY4 + bhavya2910/CCBY4)",
+  "dataset_train_sha256": "8af97059a3a979d5ca9eb6108254f92d4f8ee264af1c3d764f4f2319b54ef82d",
+  "primary_mobile_artifact": "model.quant.onnx",
+  "architecture": "SurakshaMiniTransformer-INT8-Quantized",
+  "supported_languages": [
+    "English",
+    "Hindi",
+    "Hinglish",
+    "Gujarati",
+    "Bengali",
+    "Tamil"
+  ],
+  "known_language_gaps": [
+    "Gujlish (Romanized Gujarati) evaluated via Layer B SurakshaNLP heuristics due to absence in open fraud datasets"
+  ],
+  "checksums_sha256": {
+    "model.onnx": "bfd3d7afa45dafffb5ea9b3c605cdef78cae84eeaaa079337bbd3e3838058c7e",
+    "model.quant.onnx": "f639d2ed5deef849bd9997aab5c045ffe5b4597faf133b03708f8e43a104348e",
+    "model_tfidf.onnx": "0475d5e89f584700ea01e0c67b070149f03a556614572aac0f3719f97379dc49",
+    "vocab.txt": "8f6bbde656cc6a3159577dabff4be2d1c297b02f8c6434ab3fc2160192862b23"
+  }
+}

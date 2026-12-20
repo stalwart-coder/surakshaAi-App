@@ -12,7 +12,7 @@ interface VerificationChecklistProps {
 
 export const VerificationChecklistNative: React.FC<VerificationChecklistProps> = ({
   steps,
-  title = 'ACTIONABLE SAFETY PLAYBOOK',
+  title = 'Recommended Steps',
 }) => {
   const { colors } = useTheme();
   const [checkedIndices, setCheckedIndices] = useState<number[]>([]);
@@ -31,10 +31,10 @@ export const VerificationChecklistNative: React.FC<VerificationChecklistProps> =
     <View style={[styles.container, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <View style={styles.header}>
         <View style={styles.titleRow}>
-          <Ionicons name="shield-checkmark" size={14} color={colors.primaryLight} style={{ marginRight: 6 }} />
-          <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary }]}>{title}</Text>
+          <Ionicons name="shield-checkmark-outline" size={16} color={colors.primaryAccent} style={{ marginRight: 6 }} />
+          <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.text }]}>{title}</Text>
         </View>
-        <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primaryLight }]}>
+        <Text style={[TYPOGRAPHY.caption, { color: colors.primaryAccent, fontWeight: '600' }]}>
           {checkedIndices.length} / {steps.length}
         </Text>
       </View>

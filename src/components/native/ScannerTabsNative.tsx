@@ -40,13 +40,13 @@ export const ScannerTabsNative: React.FC<ScannerTabsProps> = ({ activeType, onSe
               styles.tabBtn,
               {
                 backgroundColor: isActive ? colors.primary : colors.card,
-                borderColor: isActive ? colors.primaryLight : colors.border,
+                borderColor: isActive ? colors.primary : colors.border,
               },
             ]}
           >
             <Ionicons
               name={tab.icon}
-              size={14}
+              size={15}
               color={isActive ? '#ffffff' : colors.textSecondary}
               style={{ marginRight: 6 }}
             />
@@ -55,7 +55,7 @@ export const ScannerTabsNative: React.FC<ScannerTabsProps> = ({ activeType, onSe
                 TYPOGRAPHY.subTextMedium,
                 {
                   color: isActive ? '#ffffff' : colors.textSecondary,
-                  fontWeight: isActive ? '800' : '600',
+                  fontWeight: isActive ? '600' : '500',
                 },
               ]}
             >

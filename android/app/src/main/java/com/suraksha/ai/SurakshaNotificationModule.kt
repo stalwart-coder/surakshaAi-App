@@ -324,6 +324,12 @@ class SurakshaNotificationModule(private val reactContext: ReactApplicationConte
             if (settingsMap.hasKey("showNotifications")) {
                 editor.putBoolean("show_notifications", settingsMap.getBoolean("showNotifications"))
             }
+            if (settingsMap.hasKey("backendUrl")) {
+                editor.putString("backend_url", settingsMap.getString("backendUrl") ?: "")
+            }
+            if (settingsMap.hasKey("authToken")) {
+                editor.putString("auth_token", settingsMap.getString("authToken") ?: "")
+            }
 
             editor.apply()
             promise.resolve(true)

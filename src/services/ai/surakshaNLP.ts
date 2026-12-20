@@ -46,12 +46,16 @@ export async function analyzeWithSurakshaNLP(
     riskScore = Math.max(riskScore, 85);
   }
 
-  // Safe checks: Legitimate OTP or regular greeting
-  if (/do\s*not\s*share\s*this\s*otp/i.test(cleanInput) && !/click\s*here|link|http|apk/i.test(cleanInput)) {
+  // Safe checks: Legitimate OTP or regular greeting/delivery
+  if (/do\s*not\s*share\s*(this\s*)?otp/i.test(cleanInput) && !/click\s*here|link|http|apk/i.test(cleanInput)) {
     riskScore = 8;
     matchedCategory = 'Legitimate Transaction / OTP';
     categoryDescription = 'Standard banking notification containing official anti-phishing guidelines.';
-  } else if (/hello|good\s*morning|meeting\s*at|dinner|kaha\s*ho/i.test(cleanInput) && tactics.length === 0 && riskScore < 40) {
+  } else if (/\b(swiggy|zomato|amazon\s*delivery|flipkart\s*order|irctc\s*pnr|uber\s*trip|ola\s*ride)\b/i.test(cleanInput) && tactics.length === 0) {
+    riskScore = 6;
+    matchedCategory = 'Legitimate Service Update';
+    categoryDescription = 'Standard delivery or booking notification with no deceptive triggers.';
+  } else if (/^(hello|hi|good\s*morning|good\s*evening|meeting\s*at|dinner|kaha\s*ho)/i.test(cleanInput) && tactics.length === 0 && riskScore < 40) {
     riskScore = 5;
     matchedCategory = 'Personal Communication';
     categoryDescription = 'Normal everyday conversation with no deceptive cues.';
@@ -82,9 +86,12 @@ export async function analyzeWithSurakshaNLP(
   } else if (/pgvcl|dgvcl|torrent\s*power|electricity/i.test(cleanInput)) {
     impersonatedEntity = 'Electricity Distribution Utility';
     officialSourceWarning = 'Power companies never demand payment to personal 10-digit mobile numbers.';
-  } else if (/fedex|dhl|courier|customs/i.test(cleanInput)) {
-    impersonatedEntity = 'FedEx / Customs Bureau';
-    officialSourceWarning = 'Customs does not settle drug investigations via instant money transfers.';
+  } else if (/fedex|dhl|courier|customs|parcel|trai/i.test(cleanInput)) {
+    impersonatedEntity = 'Courier / Customs / TRAI';
+    officialSourceWarning = 'Customs and TRAI do not settle investigations via instant money transfers.';
+  } else if (/lottery|kbc|prize/i.test(cleanInput)) {
+    impersonatedEntity = 'Lottery / KBC Prize Impersonation';
+    officialSourceWarning = 'Legitimate lotteries never ask for processing or registration fees via UPI.';
   }
 
   // Immediate Action Playbook
@@ -113,6 +120,15 @@ export async function analyzeWithSurakshaNLP(
       stepByStepPlaybook.push('Do not send any ransom or doctor fees under pressure.');
       stepByStepPlaybook.push('Directly dial your child / family member on their personal mobile.');
       stepByStepPlaybook.push('If unreachable, contact their college hostel warden, friend, or roommate.');
+    } else if (/courier|customs|trai/i.test(matchedCategory)) {
+      immediateAction = 'Do NOT transfer customs or clearance money. Hang up immediately.';
+      stepByStepPlaybook.push('Customs and TRAI never settle cases via UPI or Skype.');
+      stepByStepPlaybook.push('Do not share Aadhaar or PAN numbers with unknown callers.');
+      stepByStepPlaybook.push('Report the incident at 1930 or cybercrime.gov.in.');
+    } else if (/lottery|prize|task|job|crypto/i.test(matchedCategory)) {
+      immediateAction = 'Do NOT pay any registration, tax, or prepaid task deposit.';
+      stepByStepPlaybook.push('Never pay money to unlock lottery winnings or part-time task salaries.');
+      stepByStepPlaybook.push('Exit the WhatsApp/Telegram group and block the sender.');
     } else {
       immediateAction = 'Suspicious activity detected. Refrain from transferring funds or providing credentials.';
       stepByStepPlaybook.push('Do not engage with the sender.');

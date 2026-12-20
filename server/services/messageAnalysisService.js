@@ -1,69 +1,80 @@
 // SurakshaNLP™ Backend Message Analysis Engine
-// Analyzes Devanagari, Gujarati, Hinglish, Gujlish, and English text for scam signatures
+// Analyzes Hindi (Devanagari), Hinglish, Gujarati, Gujlish, Bengali, Tamil, and English text
 
 const SCAM_PATTERNS = [
   {
     category: 'DIGITAL_ARREST',
-    keywords: ['cbi', 'police', 'dcp', 'skype', 'narcotics', 'arrest', 'customs', 'warrant', 'court', 'cyber crime branch', 'parliament', 'taiwan', 'contraband', 'digital arrest'],
+    weight: 95,
+    keywords: [
+      'digital arrest', 'cbi', 'cyber crime branch', 'narcotics', 'dcp', 'police officer',
+      'cyber police', 'delhi police', 'mumbai police', 'skype', 'arrest', 'warrant',
+      'court', 'parliament', 'contraband', 'ed office', 'call disconnect mat',
+      'video call par', 'kisi ko mat batana'
+    ],
     severity: 'CRITICAL',
-    title: 'Digital Arrest / Fake Law Enforcement Extortion',
-    explanation: 'Scammer poses as a high-ranking Police, CBI, or Narcotics Bureau officer using Skype or WhatsApp video calls. Real police departments in India NEVER conduct video court trials or demand security clearance deposits over the phone.',
-    immediateAction: 'Disconnect the video call immediately. You cannot be arrested virtually over a smartphone. Dial 1930 Cyber Helpline.',
+    title: 'Digital Arrest / Police Extortion',
+    explanation: 'Scammer poses as a Police, CBI, or Narcotics Bureau officer using video calls. Real Indian law enforcement never conducts video trials or demands security deposits.',
+    immediateAction: 'Disconnect the call immediately. You cannot be arrested virtually over a smartphone. Dial 1930 Cyber Helpline.',
     stepByStepPlaybook: [
       'Hang up the call immediately and block the scammer VoIP number.',
       'Do NOT transfer any "verification security deposit" or clearance amount.',
       'Check in with your family members to prevent panic.',
       'Report the caller on the National Cyber Fraud Helpline by calling 1930.',
     ],
-    officialSourceWarning: 'Indian Cyber Crime Coordination Centre (I4C) official advisory: "No police officer or judge can issue digital arrests or demand money via video calls."',
-    manipulationTactics: [
-      { id: 't1', name: 'Authority Impersonation', intensity: 'EXTREME', description: 'Pretending to be DCP / CBI / Narcotics Police officer.' },
-      { id: 't2', name: 'Fear & Legal Intimidation', intensity: 'EXTREME', description: 'Threatening non-bailable arrest warrants and asset seizure.' },
-      { id: 't3', name: 'Isolation Mandate', intensity: 'HIGH', description: 'Demanding victim remain on the call without talking to family or lawyers.' },
-    ],
+    officialSourceWarning: 'Indian Cyber Crime Coordination Centre (I4C) Advisory: "No police officer or judge can issue digital arrests or demand money via video calls."',
   },
   {
     category: 'BANK_KYC_EXPIRY',
-    keywords: ['sbi', 'hdfc', 'icici', 'pnb', 'axis', 'yono', 'kyc', 'pan card', 'aadhaar', 'blocked today', 'account suspended', 'update kyc', 'deactivated', 'netbanking expired', 'aaj block'],
-    severity: 'HIGH',
-    title: 'Urgent Bank KYC / Account Deactivation Phishing',
-    explanation: 'Fake urgency alert claiming your bank account or debit card will be suspended within 24 hours unless you update KYC via an unofficial link or APK.',
-    immediateAction: 'Do NOT open the link or enter your NetBanking password. Genuine banks NEVER deactivate accounts via SMS links.',
+    weight: 90,
+    keywords: [
+      'sbi', 'hdfc', 'icici', 'pnb', 'axis', 'yono', 'kyc', 'pan card', 'aadhaar',
+      'blocked today', 'account block', 'account bandh', 'account suspended',
+      'update kyc', 'deactivated', 'netbanking expired', 'aaj block', 'turant kyc',
+      '.apk', 'sbi-kyc', 'tamara kyc', 'તમારું', 'બંધ થઈ',
+      'बैंक खाता', 'बंद हो जाएगा', 'तुरंत', 'अपडेट', 'ব্যাংক অ্যাকাউন্ট', 'ব্লক হয়ে যাবে', 'আপডেট',
+      'வங்கி கணக்கு', 'முடக்கப்படும்', 'புதுப்பிக்கவும்'
+    ],
+    severity: 'CRITICAL',
+    title: 'Bank KYC & Account Block',
+    explanation: 'Fake urgency alert claiming your bank account or debit card will be suspended unless you update KYC via an unofficial link or APK.',
+    immediateAction: 'Do NOT open the link, install any APK, or enter your NetBanking password/OTP.',
     stepByStepPlaybook: [
       'Do NOT tap the link or download any .APK application.',
       'Never enter your username, password, OTP, or debit card CVV.',
       'Check your true account status inside your official bank app (YONO SBI, HDFC Mobile, etc.).',
-      'Forward the SMS to 1909 (TRAI Spam reporting).',
+      'Forward the SMS to 1909 (TRAI Spam reporting) or call 1930.',
     ],
     officialSourceWarning: 'RBI Mandate: "Banks never send SMS containing links to update PAN or KYC credentials."',
-    manipulationTactics: [
-      { id: 't4', name: 'Urgency Pressure', intensity: 'HIGH', description: 'Setting a 24-hour deadline before account freeze.' },
-      { id: 't5', name: 'Credential Harvesting', intensity: 'HIGH', description: 'Redirecting to a cloned phishing site to steal NetBanking logins.' },
-    ],
   },
   {
     category: 'ELECTRICITY_DISCONNECTION',
-    keywords: ['electricity', 'power', 'discom', 'bescom', 'pgvcl', 'msedcl', 'tata power', '9:30 pm', 'bill unpaid', 'officer number', 'light cut'],
+    weight: 85,
+    keywords: [
+      'electricity', 'power cut', 'discom', 'bescom', 'pgvcl', 'dgvcl', 'msedcl',
+      'tata power', '9:30 pm', 'bill unpaid', 'officer number', 'light cut', 'bijli', 'વીજળી'
+    ],
     severity: 'HIGH',
-    title: 'Electricity Power Cut Discom Fraud',
-    explanation: 'Scammers send bulk SMS from personal 10-digit mobile numbers claiming electricity will be disconnected at 9:30 PM tonight due to unpaid bills.',
-    immediateAction: 'Do not call the personal phone number mentioned in the SMS. Discoms never use personal numbers for disconnection notices.',
+    title: 'Electricity Utility Fraud',
+    explanation: 'Scammers send messages from personal 10-digit mobile numbers claiming electricity will be disconnected tonight due to unpaid bills.',
+    immediateAction: 'Do not call the personal phone number listed in the message. Power will not be cut.',
     stepByStepPlaybook: [
       'Do not call the mobile number listed in the text.',
-      'Check your genuine electricity bill in Google Pay / Paytm / Tata Power portal.',
+      'Check your genuine electricity bill in Google Pay / Paytm / official DISCOM portal.',
       'Never download AnyDesk or TeamViewer on your phone.',
     ],
-    officialSourceWarning: 'Ministry of Power: "Power discoms send automated alerts from registered 6-character sender IDs (e.g. BESCOM), not 10-digit mobile numbers."',
-    manipulationTactics: [
-      { id: 't6', name: 'Panic Engineering', intensity: 'HIGH', description: 'Threatening nighttime power loss to trigger rushed payments.' },
-    ],
+    officialSourceWarning: 'Ministry of Power: "Power discoms never send disconnection threats from personal 10-digit mobile numbers."',
   },
   {
     category: 'FAMILY_EMERGENCY_KIDNAP',
-    keywords: ['accident', 'hospital', 'sobbing', 'police station', 'bail', 'drug case', 'college', 'hostel', 'son', 'daughter', 'papa bachao'],
+    weight: 92,
+    keywords: [
+      'bete ko arrest', 'son arrested', 'daughter arrested', 'accident', 'hospital',
+      'sobbing', 'police station', 'bail money', 'police custody', 'hostel', 'papa bachao', 'બચાવો',
+      'son has met with', 'urgent hospital'
+    ],
     severity: 'CRITICAL',
-    title: 'Family Distress / AI Voice Clone Extortion',
-    explanation: 'Scammers claim your child or relative is in jail, hospital, or custody, using panicked voices or sobbing sound effects to demand immediate ransom.',
+    title: 'Family Emotional Extortion',
+    explanation: 'Scammers claim your child or relative is in jail or hospitalized, using panic to demand immediate UPI ransom.',
     immediateAction: 'Stay calm. Call your family member directly on their saved phone number before transferring any funds.',
     stepByStepPlaybook: [
       'Call your family member directly on their primary phone number.',
@@ -72,75 +83,243 @@ const SCAM_PATTERNS = [
       'Dial 112 if emergency assistance is required.',
     ],
     officialSourceWarning: 'Cyber Peace Foundation: "Verify distress claims with mutual contacts before sending financial assistance."',
-    manipulationTactics: [
-      { id: 't7', name: 'Emotional Exploitation', intensity: 'EXTREME', description: 'Triggering parental fear and distress.' },
+  },
+  {
+    category: 'COURIER_CUSTOMS_SEIZURE',
+    weight: 80,
+    keywords: [
+      'fedex', 'dhl', 'courier', 'parcel', 'customs', 'taiwan', 'illegal drugs',
+      'seized', 'sim block', 'trai', 'trai disconnection', 'passport seized'
     ],
+    severity: 'HIGH',
+    title: 'Courier / Customs Seizure',
+    explanation: 'Fraudulent notice claiming an international parcel containing drugs or illegal documents was seized in your name.',
+    immediateAction: 'Do not engage or transfer customs settlement money. Hang up and verify independently.',
+    stepByStepPlaybook: [
+      'Recognize that TRAI and Customs do not settle criminal cases via UPI/bank transfer.',
+      'Do not share Aadhaar, PAN, or bank details with the caller.',
+      'Report the number to 1930 or chakshu.sancharsaathi.gov.in.',
+    ],
+    officialSourceWarning: 'TRAI & Customs Advisory: "Government agencies never demand instant payment to clear seized parcels."',
+  },
+  {
+    category: 'LOTTERY_PRIZE_FRAUD',
+    weight: 75,
+    keywords: [
+      'kbc', 'lottery', 'prize winner', 'won crore', 'won lakh', 'jackpot',
+      'lucky draw', 'claim prize', 'processing fee', 'registration fee', 'inaam'
+    ],
+    severity: 'HIGH',
+    title: 'Lottery & Prize Advance-Fee Fraud',
+    explanation: 'Fake lottery or game-show prize designed to trick victims into paying upfront tax or processing fees.',
+    immediateAction: 'Do NOT pay any registration or tax fee to claim a prize.',
+    stepByStepPlaybook: [
+      'Legitimate lotteries never ask winners to pay upfront fees via UPI or gift cards.',
+      'Never share bank account details or OTPs to "receive" prize money.',
+      'Block and report the sender.',
+    ],
+    officialSourceWarning: 'RBI Be(A)Ware Advisory: "Advance-fee lottery messages are fraudulent."',
+  },
+  {
+    category: 'TASK_BASED_FRAUD',
+    weight: 75,
+    keywords: [
+      'earn daily', 'youtube like', 'like youtube', 'hotel review', 'part time job',
+      'work from home', 'telegram task', 'prepaid task', 'rate 5 star'
+    ],
+    severity: 'HIGH',
+    title: 'Task-Based Work Fraud',
+    explanation: 'Lures victims with easy money for liking videos or writing reviews, then steals money via escalating prepaid deposits.',
+    immediateAction: 'Stop engaging immediately. Do not deposit money to unlock "task commissions".',
+    stepByStepPlaybook: [
+      'Never pay money to receive salary or task payouts.',
+      'Exit suspicious Telegram task groups immediately.',
+      'Report UPI handles used for prepaid tasks on 1930.',
+    ],
+    officialSourceWarning: 'I4C Advisory: "Part-time Telegram/WhatsApp task offers requiring deposits are organized fraud."',
+  },
+  {
+    category: 'JOB_INVESTMENT_DECEPTION',
+    weight: 78,
+    keywords: [
+      'guaranteed return', 'trading bot', 'crypto bonus', 'double your money',
+      'vip trading', 'vip stock', 'ipo allotment guarantee', 'job offer fee',
+      'guaranteed job', 'security deposit job'
+    ],
+    severity: 'HIGH',
+    title: 'Job / Investment Deception',
+    explanation: 'Promises unrealistic guaranteed trading profits or requires upfront fees for guaranteed job placement.',
+    immediateAction: 'Do not invest through unverified Telegram/WhatsApp groups or pay job security fees.',
+    stepByStepPlaybook: [
+      'Verify stock/crypto platforms on SEBI registered entity directories.',
+      'Legitimate employers never ask candidates to pay registration or laptop deposits.',
+      'Report suspicious investment handles to 1930.',
+    ],
+    officialSourceWarning: 'SEBI Advisory: "Beware of unregistered investment groups promising guaranteed high returns."',
   },
 ];
 
-const ML_API_BASE_URL = process.env.ML_API_BASE_URL || 'https://8000-gpu-t4-s-kkb-ass1c0-1y5i2rsva4dac-c.asia-southeast1-0.prod.colab.dev';
-const USE_ML_MODEL = process.env.USE_ML_MODEL !== 'false';
+function detectLanguages(content) {
+  const clean = content.trim();
+  const devanagari = (clean.match(/[\u0900-\u0963\u0966-\u097F]/g) || []).length;
+  const gujarati = (clean.match(/[\u0A80-\u0AFF]/g) || []).length;
+  const bengali = (clean.match(/[\u0980-\u09FF]/g) || []).length;
+  const tamil = (clean.match(/[\u0B80-\u0BFF]/g) || []).length;
+  const totalChars = clean.replace(/\s+/g, '').length || 1;
+
+  const hinglishMatches = (clean.match(/\b(aapka|aapke|kijiye|hoga|karein|turant|bhai|paisa|paise|nahi|hai|pe|mein|karo|bandh|mat|karna|aaj)\b/gi) || []).length;
+  const gujlishMatches = (clean.match(/\b(tamaru|tamara|aaje|karo|paisa|chhe|nathi|tatkalik|tarat|bandh|thase)\b/gi) || []).length;
+  const tanglishMatches = (clean.match(/\b(unga|ungada|aagidum|sollunga|panunga|irukku|illa|kudunga|pannu)\b/gi) || []).length;
+
+  const langs = [];
+  if (devanagari > 0) langs.push({ name: 'Hindi (Devanagari)', code: 'hi', percentage: Math.min(100, Math.round((devanagari / totalChars) * 100)), scriptType: 'Devanagari' });
+  if (gujarati > 0) langs.push({ name: 'Gujarati', code: 'gu', percentage: Math.min(100, Math.round((gujarati / totalChars) * 100)), scriptType: 'Gujarati' });
+  if (bengali > 0) langs.push({ name: 'Bengali', code: 'bn', percentage: Math.min(100, Math.round((bengali / totalChars) * 100)), scriptType: 'Bengali' });
+  if (tamil > 0) langs.push({ name: 'Tamil', code: 'ta', percentage: Math.min(100, Math.round((tamil / totalChars) * 100)), scriptType: 'Tamil' });
+  if (hinglishMatches > 0) langs.push({ name: 'Hinglish', code: 'hi-Latn', percentage: Math.min(80, 25 + hinglishMatches * 15), scriptType: 'Latin (Hinglish/Romanized)' });
+  if (gujlishMatches > 0) langs.push({ name: 'Gujlish', code: 'gu-Latn', percentage: Math.min(80, 25 + gujlishMatches * 15), scriptType: 'Latin (Hinglish/Romanized)' });
+  if (tanglishMatches > 0) langs.push({ name: 'Tanglish', code: 'ta-Latn', percentage: Math.min(80, 25 + tanglishMatches * 15), scriptType: 'Latin (Hinglish/Romanized)' });
+
+  if (langs.length === 0) {
+    langs.push({ name: 'English', code: 'en', percentage: 100, scriptType: 'Latin (Hinglish/Romanized)' });
+  }
+  return langs;
+}
+
+function detectManipulationTactics(lower) {
+  const tactics = [];
+  if (/(block|suspend|freeze|arrest|custody|warrant|hospital|accident|raid|bandh)/i.test(lower)) {
+    tactics.push({ id: 'tactic-fear', name: 'Fear & Threat Imposition', intensity: /arrest|warrant|accident/i.test(lower) ? 'EXTREME' : 'HIGH', description: 'Uses threats of legal arrest, financial loss, or account suspension to induce immediate panic.' });
+  }
+  if (/(turant|immediately|urgent|aaj\s*hi|aaje|tarat|9:?30\s*pm|within\s*24\s*hours|expire|act\s*now|block\s*today|bandh\s*ho\s*jayega|তুরন্ত|तुरंत|તાત્કાલિક|உடனே)/i.test(lower)) {
+    tactics.push({ id: 'tactic-urgency', name: 'Artificial Time Pressure', intensity: 'HIGH', description: 'Manufactures an urgent deadline so the victim cannot verify information with official sources.' });
+  }
+  if (/(cbi|police|dcp|inspector|trai|rbi|customs|narcotics|officer|adhikari|sebi|discom|ব্যাংক|வங்கி|बैंक)/i.test(lower)) {
+    tactics.push({ id: 'tactic-authority', name: 'Fake Authority Impersonation', intensity: /cbi|police|dcp|customs|rbi/i.test(lower) ? 'EXTREME' : 'HIGH', description: 'Pretends to be a government, bank, or law enforcement official.' });
+  }
+  if (/(call\s*disconnect\s*mat|don'?t\s*hang\s*up|kisi\s*ko\s*mat\s*batana|stay\s*on\s*call|do\s*not\s*disconnect|secret)/i.test(lower)) {
+    tactics.push({ id: 'tactic-isolation', name: 'Victim Isolation & Coercion', intensity: 'EXTREME', description: 'Orders victim to remain isolated and avoid consulting family or advisors.' });
+  }
+  if (/(bete\s*ko|daughter|son|bacche|family|hospitalized|bachao|bail)/i.test(lower)) {
+    tactics.push({ id: 'tactic-emotion', name: 'Family Emotional Distress', intensity: 'EXTREME', description: 'Exploits parental protective instincts by faking harm to a family member.' });
+  }
+  if (/(won|lakh|crore|prize|lottery|kbc|reward|earn\s*₹?\d+\s*daily|guaranteed\s*return|free\s*gift)/i.test(lower)) {
+    tactics.push({ id: 'tactic-greed', name: 'Lure of Easy Money / Prize', intensity: 'MEDIUM', description: 'Entices victim with fake lottery winnings or effortless daily task income.' });
+  }
+  if (/(otp|pin|password|cvv|anydesk|teamviewer|quicksupport|apk|remote\s*access)/i.test(lower) && !/do\s*not\s*share/i.test(lower)) {
+    tactics.push({ id: 'tactic-credential', name: 'Credential / OTP Solicitation', intensity: 'EXTREME', description: 'Attempts to extract OTPs, banking PINs, or install remote-access software.' });
+  }
+  return tactics;
+}
+
+function extractEntities(text) {
+  const urls = text.match(/https?:\/\/[^\s]+|bit\.ly\/[^\s]+|tinyurl\.com\/[^\s]+/gi) || [];
+  const phoneNumbers = text.match(/(?:\+91[\s-]?)?[6-9]\d{9}\b/g) || [];
+  const upiIds = text.match(/[a-zA-Z0-9._-]+@[a-zA-Z0-9]+/g) || [];
+  return {
+    urls: [...new Set(urls)],
+    phoneNumbers: [...new Set(phoneNumbers)],
+    upiIds: [...new Set(upiIds)],
+  };
+}
+
+const ML_API_BASE_URL = process.env.ML_API_BASE_URL || '';
+const USE_ML_MODEL = process.env.USE_ML_MODEL === 'true' && Boolean(ML_API_BASE_URL);
 
 function heuristicAnalyzeTextMessage(text) {
-  const content = text.trim();
+  const content = (text || '').trim();
   const lower = content.toLowerCase();
 
-  // 1. Language & Script Detection
-  const hasDevanagari = /[\u0900-\u097F]/.test(content);
-  const hasGujarati = /[\u0A80-\u0AFF]/.test(content);
-  const hasHinglish = /(aapka|kijiye|hoga|karein|turant|bhai|paisa|nahi|hai|pe)/i.test(content);
-  const hasGujlish = /(tamaru|aaje|karo|paisa|che|nathi|tatkalik)/i.test(content);
+  const detectedLanguages = detectLanguages(content);
+  const tactics = detectManipulationTactics(lower);
+  const detectedEntities = extractEntities(content);
 
-  const detectedLanguages = [];
-  if (hasDevanagari) detectedLanguages.push({ name: 'Hindi (Devanagari)', percentage: 65, scriptType: 'Native' });
-  if (hasGujarati) detectedLanguages.push({ name: 'Gujarati', percentage: 60, scriptType: 'Native' });
-  if (hasHinglish) detectedLanguages.push({ name: 'Hinglish', percentage: 75, scriptType: 'Romanized' });
-  if (hasGujlish) detectedLanguages.push({ name: 'Gujlish', percentage: 70, scriptType: 'Romanized' });
-  if (detectedLanguages.length === 0) detectedLanguages.push({ name: 'English', percentage: 95, scriptType: 'Latin' });
+  // Anti-false-positive checks for legitimate messages
+  const hasSuspiciousLink = /(http|bit\.ly|tinyurl|\.apk|click\s*here)/i.test(content);
+  const isLegitOtp =
+    /\botp\b/i.test(content) &&
+    /(do\s*not\s*share|never\s*share|not\s*share.*anyone)/i.test(content) &&
+    !hasSuspiciousLink;
+  const isLegitDelivery =
+    /\b(swiggy|zomato|amazon|flipkart|irctc|uber|ola|myntra)\b/i.test(content) &&
+    /(order|package|delivery|delivered|pnr|trip|ride)/i.test(content) &&
+    !/(customs|drugs|seized|penalty|police|arrest|otp|fee|account\s*block)/i.test(content) &&
+    !hasSuspiciousLink;
 
-  // 2. Pattern Matching
+  if (isLegitOtp || isLegitDelivery) {
+    return {
+      riskLevel: 'SAFE',
+      riskScore: 8,
+      isScam: false,
+      scamCategory: isLegitOtp ? 'Legitimate Transaction / OTP' : 'Legitimate Service Update',
+      detectedLanguages,
+      detectedEntities,
+      indicators: [],
+      manipulationTactics: [],
+      explanation: isLegitOtp
+        ? 'Standard banking notification containing official anti-phishing guidelines ("Do not share OTP").'
+        : 'Standard service notification with no deceptive triggers or manipulation tactics.',
+      immediateAction: 'No action needed. Content appears safe.',
+      stepByStepPlaybook: ['Still never share your OTP with anyone who calls asking for it.'],
+      officialSourceWarning: null,
+      source: 'offline_heuristic',
+      modelVersion: 'SurakshaNLP-Heuristic-v2.0',
+    };
+  }
+
+  // Rule Matching across all 8 scam categories
   let matchedPattern = null;
-  let matchScore = 0;
+  let bestScore = 0;
+  let matchedKeywords = [];
 
   for (const pattern of SCAM_PATTERNS) {
-    let hits = 0;
-    for (const kw of pattern.keywords) {
-      if (lower.includes(kw)) hits++;
-    }
-    if (hits > 0 && hits > matchScore) {
-      matchScore = hits;
-      matchedPattern = pattern;
+    const hits = pattern.keywords.filter((kw) => lower.includes(kw));
+    if (hits.length > 0) {
+      const score = pattern.weight + hits.length * 10;
+      if (score > bestScore) {
+        bestScore = score;
+        matchedPattern = pattern;
+        matchedKeywords = hits;
+      }
     }
   }
 
-  // Calculate Calibrated Risk Score
-  let riskScore = 15;
-  let riskLevel = 'LOW';
-  let isScam = false;
+  let riskScore = matchedPattern ? Math.min(98, matchedPattern.weight + Math.min(matchedKeywords.length, 3)) : 10;
+  const extremeCount = tactics.filter((t) => t.intensity === 'EXTREME').length;
+  const highCount = tactics.filter((t) => t.intensity === 'HIGH').length;
 
-  if (matchedPattern) {
-    isScam = true;
-    if (matchedPattern.severity === 'CRITICAL') {
-      riskScore = Math.min(98, 85 + matchScore * 4);
-      riskLevel = 'CRITICAL';
-    } else if (matchedPattern.severity === 'HIGH') {
-      riskScore = Math.min(84, 70 + matchScore * 3);
-      riskLevel = 'HIGH';
-    } else {
-      riskScore = 55;
-      riskLevel = 'SUSPICIOUS';
-    }
-  } else if (lower.includes('otp') || lower.includes('win') || lower.includes('prize') || lower.includes('lottery') || lower.includes('urgent')) {
-    riskScore = 58;
-    riskLevel = 'SUSPICIOUS';
-    isScam = true;
+  if (extremeCount >= 2) riskScore = Math.max(riskScore, 96);
+  else if (extremeCount === 1 && highCount >= 1) riskScore = Math.max(riskScore, 92);
+  else if (highCount >= 2) riskScore = Math.max(riskScore, 85);
+  else if (!matchedPattern && tactics.length >= 1) riskScore = Math.max(riskScore, 58);
+
+  if (detectedEntities.urls.some((u) => /\.(top|xyz|site|club|buzz|icu)|bit\.ly|tinyurl/i.test(u))) {
+    riskScore = Math.max(riskScore, 78);
   }
 
-  const category = matchedPattern ? matchedPattern.title || matchedPattern.category : isScam ? 'Suspicious Solicitation' : 'Safe Communication';
-  const explanation = matchedPattern ? matchedPattern.explanation : isScam ? 'SurakshaNLP detected suspicious urgency and reward keywords.' : 'No harmful threat or psychological coercion triggers identified in this message.';
-  const immediateAction = matchedPattern ? matchedPattern.immediateAction : isScam ? 'Verify the sender identity before replying or clicking.' : 'This message appears safe. Proceed normally.';
-  const playbook = matchedPattern ? matchedPattern.stepByStepPlaybook : ['Verify sender identity.', 'Never share one-time passwords (OTP).'];
-  const tactics = matchedPattern ? matchedPattern.manipulationTactics : [];
+  let riskLevel = 'SAFE';
+  if (riskScore >= 85) riskLevel = 'CRITICAL';
+  else if (riskScore >= 70) riskLevel = 'HIGH';
+  else if (riskScore >= 40) riskLevel = 'SUSPICIOUS';
+  else if (riskScore >= 20) riskLevel = 'LOW';
+
+  const isScam = riskLevel === 'CRITICAL' || riskLevel === 'HIGH' || riskLevel === 'SUSPICIOUS';
+  const category = matchedPattern ? matchedPattern.title : isScam ? 'Suspicious Solicitation' : 'Safe Communication';
+  const explanation = matchedPattern
+    ? matchedPattern.explanation
+    : isScam
+      ? 'SurakshaNLP detected suspicious urgency, credential solicitation, or deceptive link indicators.'
+      : 'No harmful threat or psychological coercion triggers identified in this message.';
+  const immediateAction = matchedPattern
+    ? matchedPattern.immediateAction
+    : isScam
+      ? 'Verify the sender identity through official channels before replying or clicking.'
+      : 'This message appears safe. Proceed normally.';
+  const playbook = matchedPattern
+    ? matchedPattern.stepByStepPlaybook
+    : isScam
+      ? ['Verify sender identity through official directories.', 'Never share one-time passwords (OTP) or UPI PIN.']
+      : ['No immediate action required.'];
 
   return {
     riskLevel,
@@ -148,7 +327,8 @@ function heuristicAnalyzeTextMessage(text) {
     isScam,
     scamCategory: category,
     detectedLanguages,
-    indicators: matchedPattern ? matchedPattern.keywords.filter((kw) => lower.includes(kw)) : [],
+    detectedEntities,
+    indicators: matchedKeywords,
     manipulationTactics: tactics,
     explanation,
     immediateAction,
@@ -165,7 +345,7 @@ async function analyzeTextMessage(text) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4000);
 
-      const response = await fetch(`${ML_API_BASE_URL}/predict`, {
+      const response = await fetch(`${ML_API_BASE_URL.replace(/\/+$/, '')}/predict`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),
@@ -178,19 +358,19 @@ async function analyzeTextMessage(text) {
         const mlData = await response.json();
         const heuristic = heuristicAnalyzeTextMessage(text);
         const riskLevel = mlData.risk_level || heuristic.riskLevel;
-        const riskScore = Math.round(Number(mlData.confidence_score) || (riskLevel === 'HIGH' ? 92 : heuristic.riskScore));
+        const riskScore = Math.round(Number(mlData.confidence_score) || heuristic.riskScore);
 
         return {
           ...heuristic,
           riskLevel,
           riskScore,
-          isScam: riskLevel !== 'SAFE',
+          isScam: riskLevel !== 'SAFE' && riskLevel !== 'LOW',
           source: 'ml_model',
           modelVersion: mlData.model_version || 'SurakshaNLP-MuRIL-v1.0',
         };
       }
     } catch (e) {
-      // Automatic fallback to heuristic
+      // Fall back honestly to heuristic
     }
   }
 
@@ -201,4 +381,3 @@ module.exports = {
   analyzeTextMessage,
   heuristicAnalyzeTextMessage,
 };
-

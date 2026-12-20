@@ -31,7 +31,7 @@ function riskToUserMessage(result: AnalysisResult, source: AlertSource): string 
   const category = result.scamCategory || "Suspicious content";
   switch (result.riskLevel) {
     case "CRITICAL":
-      return `⚠️ This ${source} message is a HIGH-RISK scam. ${category}. Do NOT share OTP, UPI PIN, or click any links.`;
+      return `Critical risk detected in ${source}: ${category}. Do not share OTP, UPI PIN, or open any links.`;
     case "HIGH":
       return `This ${source} message shows strong scam signals (${category}). Please verify before responding.`;
     case "SUSPICIOUS":

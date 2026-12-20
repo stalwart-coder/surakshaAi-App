@@ -1,0 +1,17 @@
+node_modules/
+.git/
+.expo/
+android/
+src/
+ml/
+models/
+docs/
+assets/
+data/
+storage_vault/
+*.apk
+*.png
+*.traineddata
+.env
+server/.env
+*.log

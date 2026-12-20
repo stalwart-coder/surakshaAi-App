@@ -65,8 +65,8 @@ export const IntelligenceScreen: React.FC<{ onBack?: () => void }> = ({ onBack }
             language === 'hi' && entry.hindiTitle
               ? entry.hindiTitle
               : language === 'gu' && entry.gujaratiTitle
-              ? entry.gujaratiTitle
-              : entry.title;
+                ? entry.gujaratiTitle
+                : entry.title;
 
           return (
             <View
@@ -105,9 +105,8 @@ export const IntelligenceScreen: React.FC<{ onBack?: () => void }> = ({ onBack }
 
               {isExpanded && (
                 <View style={[styles.entryBody, { borderTopColor: colors.border, backgroundColor: colors.surfaceMuted }]}>
-                  {/* How it works */}
-                  <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary, marginBottom: 4 }]}>
-                    MODUS OPERANDI (HOW IT WORKS):
+                  <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, marginBottom: 4 }]}>
+                    How this scam works
                   </Text>
                   <View style={{ gap: 4, marginBottom: SPACING.sm }}>
                     {entry.howItWorks.map((step, idx) => (
@@ -118,30 +117,30 @@ export const IntelligenceScreen: React.FC<{ onBack?: () => void }> = ({ onBack }
                   </View>
 
                   {/* Common Phrases */}
-                  <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary, marginBottom: 4 }]}>
-                    COMMON CODE-MIXED PHRASES:
+                  <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, marginBottom: 4 }]}>
+                    Common phrases used
                   </Text>
                   <View style={{ gap: SPACING.xs, marginBottom: SPACING.sm }}>
                     {entry.commonPhrases.map((phrase, idx) => (
                       <View key={idx} style={[styles.phraseBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                        <Text style={[TYPOGRAPHY.codeSnippet, { color: colors.primaryLight, fontWeight: '700' }]}>
+                        <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primary }]}>
                           "{phrase.text}"
                         </Text>
                         <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 2 }]}>
-                          ({phrase.lang}) — {phrase.meaning}
+                          {phrase.lang} · {phrase.meaning}
                         </Text>
                       </View>
                     ))}
                   </View>
 
                   {/* Countermeasures */}
-                  <View style={[styles.countermeasuresBox, { backgroundColor: colors.successSurface, borderColor: colors.success }]}>
-                    <Text style={[TYPOGRAPHY.caption, { color: colors.success, fontWeight: '800', marginBottom: 4 }]}>
-                      WHAT YOU MUST DO:
+                  <View style={[styles.countermeasuresBox, { backgroundColor: colors.successSoft, borderColor: colors.successBorder }]}>
+                    <Text style={[TYPOGRAPHY.caption, { color: colors.success, marginBottom: 4 }]}>
+                      How to stay safe
                     </Text>
                     {entry.immediateCountermeasures.map((act, idx) => (
                       <Text key={idx} style={[TYPOGRAPHY.subText, { color: colors.text, marginBottom: 2 }]}>
-                        ✓ {act}
+                        • {act}
                       </Text>
                     ))}
                   </View>

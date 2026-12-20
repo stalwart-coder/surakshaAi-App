@@ -1,6 +1,6 @@
-export type RiskLevel = 'SAFE' | 'LOW' | 'SUSPICIOUS' | 'HIGH' | 'CRITICAL';
+export type RiskLevel = 'SAFE' | 'LOW' | 'MEDIUM' | 'SUSPICIOUS' | 'HIGH' | 'CRITICAL';
 
-export type ScanType = 'TEXT' | 'LINK' | 'SCREENSHOT' | 'PHONE' | 'CALL_GUARD';
+export type ScanType = 'TEXT' | 'LINK' | 'SCREENSHOT' | 'PHONE' | 'UPI' | 'QR' | 'CALL_GUARD';
 
 export interface ManipulationTactic {
   id: string;
@@ -46,8 +46,40 @@ export interface AnalysisResult {
   immediateAction: string;
   stepByStepPlaybook: string[];
   safeToRespond: boolean;
-  source?: 'ml_model' | 'offline_heuristic';
+  source?: 'ml_model' | 'offline_heuristic' | 'hybrid';
   modelVersion?: string;
+  classification?: 'SCAM' | 'SPAM' | 'LEGITIMATE' | 'UNCERTAIN';
+  mlProbability?: number;
+  confidence?: number; // 0 to 100, distinct from riskScore
+  modelSourceLabel?: 'ON-DEVICE ML' | 'HEURISTIC' | 'HYBRID';
+  inferenceTimeMs?: number;
+  limitations?: string[];
+  ocrConfidence?: number;
+  transcript?: {
+    text: string;
+    confidence: number;
+    durationSeconds: number;
+    language: string;
+    provider?: string;
+    isUserEdited?: boolean;
+  };
+  extractedEntities?: {
+    urls: string[];
+    phoneNumbers: string[];
+    upiIds: string[];
+    paymentInstructions?: string[];
+  };
+  qrDecoded?: {
+    rawData: string;
+    payloadType: 'URL' | 'UPI' | 'PHONE' | 'TEXT';
+    upiDetails?: {
+      pa?: string;
+      pn?: string;
+      am?: string;
+      cu?: string;
+      tn?: string;
+    };
+  };
   explanation?: string;
   communityReportCount?: number;
   urlAnalysis?: {
@@ -55,8 +87,17 @@ export interface AnalysisResult {
     isBrandMismatch: boolean;
     isShortened: boolean;
     hasPunycode: boolean;
+    hasRawIp?: boolean;
     suspiciousSubdomains: string[];
     safePreviewUrl: string;
+    redirectChain?: string[];
+    finalUrl?: string;
+    threatIntel?: {
+      checked: boolean;
+      provider?: string;
+      verdict?: string;
+      note?: string;
+    };
   };
   phoneAnalysis?: {
     number: string;

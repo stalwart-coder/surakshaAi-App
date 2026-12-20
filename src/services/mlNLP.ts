@@ -1,22 +1,19 @@
 import { AnalysisResult, RiskLevel, ScanType, AnalysisReason, ManipulationTactic } from '../types/security';
 import { analyzeWithSurakshaNLP, heuristicScan } from './ai/surakshaNLP';
+import { runOfflineCombinedAnalysis } from './ai/offlineMLService';
 import { detectLanguages } from './ai/languageDetector';
 import { evaluateManipulationTactics } from './ai/socialEngineering';
 import { SCAM_RULES } from '../constants/threatPatterns';
 
-const CONFIG_URL = "https://raw.githubusercontent.com/stalwart-coder/suraksha-config/main/api_config.json";
+import { ML_API_BASE_URL, USE_ML_MODEL } from '../constants/config';
 
 async function getApiUrl(): Promise<string | null> {
-  try {
-    const res = await fetch(CONFIG_URL + "?t=" + Date.now());
-    const data = await res.json();
-    if (data.active && data.url) {
-      return data.url;
-    }
-    return null;
-  } catch {
-    return null; // fallback to heuristic
-  }
+  if (!USE_ML_MODEL) return null;
+  const envUrl =
+    (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_ML_API_URL) ||
+    ML_API_BASE_URL ||
+    '';
+  return envUrl.trim() ? envUrl.trim() : null;
 }
 
 export interface MLPredictResponse {
@@ -126,11 +123,20 @@ function deriveScamDetails(text: string, mlCategory?: string) {
     description = 'Fraudulent notice threatening immediate power disconnection unless paid to personal numbers.';
     impersonatedEntity = 'State Electricity Utility / DISCOM';
     officialSourceWarning = 'Power utilities never send disconnection threats from personal 10-digit mobile numbers.';
+  } else if (/fedex|dhl|courier|customs|parcel|trai/i.test(clean)) {
+    category = 'Courier / Customs Seizure';
+    description = 'Fraudulent claim that an international parcel or SIM was seized to extort settlement fees.';
+    impersonatedEntity = 'Courier / Customs / TRAI';
+    officialSourceWarning = 'Customs and TRAI never settle investigations via instant UPI transfers.';
   } else if (/lottery|kbc|prize|winner|crore|lakh/i.test(clean)) {
-    category = 'Lottery & Prize Advance-Fee Scam';
+    category = 'Lottery & Prize Advance-Fee';
     description = 'Fake lottery reward designed to harvest processing fees or bank access.';
     impersonatedEntity = 'Lottery / Prize Organization';
     officialSourceWarning = 'Legitimate lotteries never require advance registration fees via UPI.';
+  } else if (/earn\s*₹?\d+\s*daily|youtube|prepaid\s*task|guaranteed\s*return|trading\s*bot/i.test(clean)) {
+    category = 'Task / Part-Time Job / Crypto Scam';
+    description = 'Lures victims with unrealistic daily task or trading returns before demanding upfront deposits.';
+    officialSourceWarning = 'Never pay upfront deposits to unlock task commissions or job offers.';
   } else if (mlCategory && mlCategory !== 'SCAM_DETECTED' && mlCategory !== 'SAFE') {
     category = mlCategory;
   }
@@ -138,7 +144,7 @@ function deriveScamDetails(text: string, mlCategory?: string) {
   return { category, description, impersonatedEntity, officialSourceWarning, officialHelpline };
 }
 
-// Main ML NLP Scan Function
+// Main Offline-First ML NLP Scan Function
 export async function analyzeWithML(
   input: string,
   type: ScanType = 'TEXT',
@@ -149,21 +155,20 @@ export async function analyzeWithML(
     return heuristicScan(input, type, metadata);
   }
 
+  // Primary Execution: Layer A (On-Device ONNX / Portable CharWB) + Layer B (SurakshaNLP) + Layer C (Hybrid Combiner)
+  const offlineHybrid = await runOfflineCombinedAnalysis(cleanInput, type, metadata);
+
+  // Optional remote inference ONLY if explicitly configured in EXPO_PUBLIC_ML_API_URL
   try {
     const apiUrl = await getApiUrl();
     if (!apiUrl) {
-      const fallbackResult = await heuristicScan(cleanInput, type, metadata);
-      return {
-        ...fallbackResult,
-        source: 'offline_heuristic',
-        modelVersion: 'SurakshaNLP-Heuristic-v2.0 (Offline Fallback)',
-      };
+      return offlineHybrid;
     }
 
     const endpoint = apiUrl.endsWith('/predict') ? apiUrl : `${apiUrl.replace(/\/+$/, '')}/predict`;
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000); // 4 seconds timeout
+    const timeoutId = setTimeout(() => controller.abort(), 3500);
 
     const response = await fetch(endpoint, {
       method: 'POST',
@@ -178,7 +183,7 @@ export async function analyzeWithML(
     clearTimeout(timeoutId);
 
     if (!response.ok) {
-      throw new Error(`ML API returned status HTTP ${response.status}`);
+      return offlineHybrid;
     }
 
     const data: MLPredictResponse = await response.json();
@@ -256,7 +261,7 @@ export async function analyzeWithML(
     let immediateAction = 'No immediate action required. Content is classified as safe.';
 
     if (riskLevel === 'CRITICAL' || riskLevel === 'HIGH') {
-      immediateAction = '🛑 DO NOT CLICK LINKS OR SHARE OTP. Verify directly through official channels.';
+      immediateAction = 'Do not click links or share OTPs. Verify directly through official channels.';
       stepByStepPlaybook.push('Do NOT click any URL links or download APK files attached to this message.');
       stepByStepPlaybook.push('Never disclose your NetBanking password, OTP, or UPI PIN.');
       stepByStepPlaybook.push('Verify your genuine account standing inside your official banking or utility app.');
@@ -292,14 +297,9 @@ export async function analyzeWithML(
         ? `SurakshaNLP MuRIL AI classified this content with ${riskScore}% scam confidence. Key manipulation tactics: ${tactics.map((t) => t.name).join(', ') || 'Urgency/Threat'}.`
         : 'MuRIL AI detected no threat patterns or coercive tactics.',
     };
-  } catch (error) {
-    // API failed or timed out: automatically fall back to heuristicScan
-    const fallbackResult = await heuristicScan(cleanInput, type, metadata);
-    return {
-      ...fallbackResult,
-      source: 'offline_heuristic',
-      modelVersion: 'SurakshaNLP-Heuristic-v2.0 (Offline Fallback)',
-    };
+  } catch {
+    // Offline or remote error: return full on-device Layer A+B+C analysis seamlessly
+    return offlineHybrid;
   }
 }
 

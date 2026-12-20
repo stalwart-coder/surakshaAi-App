@@ -4,7 +4,7 @@ export function detectLanguages(text: string): DetectedLanguage[] {
   const clean = text.trim();
   if (!clean) return [{ name: 'English', code: 'en', percentage: 100, scriptType: 'Latin (Hinglish/Romanized)' }];
 
-  const devanagariMatches = clean.match(/[\u0900-\u097F]/g)?.length || 0;
+  const devanagariMatches = clean.match(/[\u0900-\u0963\u0966-\u097F]/g)?.length || 0;
   const gujaratiMatches = clean.match(/[\u0A80-\u0AFF]/g)?.length || 0;
   const bengaliMatches = clean.match(/[\u0980-\u09FF]/g)?.length || 0;
   const tamilMatches = clean.match(/[\u0B80-\u0BFF]/g)?.length || 0;

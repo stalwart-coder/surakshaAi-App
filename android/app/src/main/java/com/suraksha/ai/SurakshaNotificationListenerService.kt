@@ -192,7 +192,8 @@ class SurakshaNotificationListenerService : NotificationListenerService() {
     }
 
     /**
-     * Sends message to Suraksha AI Backend / ML NLP API
+     * Runs Layer A (On-Device ONNX Transformer) + Layer B (Offline SurakshaNLP Heuristics)
+     * directly on Android with zero internet or Colab dependency.
      */
     private fun processMessageAnalysis(
         sourceApp: String,
@@ -202,55 +203,60 @@ class SurakshaNotificationListenerService : NotificationListenerService() {
     ) {
         try {
             lastAnalysisTimestamp = System.currentTimeMillis()
-            var analysisJson: JSONObject? = null
+            val onnxRes = OnnxScamClassifier.getInstance(applicationContext).classify(message)
+            val heuristicJson = runLocalOfflineNLP(message, sourceApp)
+            val isSafeGuard = heuristicJson.optBoolean("isLegitSafeGuard", false)
 
-            // Try production backend first, then emulator loopback
-            // Set SURAKSHA_PRODUCTION_URL to your deployed backend URL.
-            // On a physical device without a deployed server, all attempts fail
-            // and the heuristic runLocalOfflineNLP() is used instead — this is correct.
-            val productionUrl = "" // e.g. "https://suraksha-ai.railway.app/api/scan/text"
-            val backendEndpoints = listOfNotNull(
-                productionUrl.takeIf { it.isNotEmpty() },
-                "http://10.0.2.2:4000/api/scan/text" // Android emulator loopback
-            )
+            // Calibrated Layer C Hybrid Combination in Kotlin
+            val mlScore = if (onnxRes.success) (onnxRes.probability * 100.0).toInt() else -1
+            val heuristicScore = heuristicJson.optInt("riskScore", 25)
+            val heuristicCategory = heuristicJson.optString("scamCategory", "Suspicious Message")
+            val hasStrongRule = heuristicJson.optBoolean("hasStrongRule", false)
 
-            for (endpointUrl in backendEndpoints) {
-                try {
-                    val url = URL(endpointUrl)
-                    val conn = url.openConnection() as HttpURLConnection
-                    conn.requestMethod = "POST"
-                    conn.connectTimeout = 4000
-                    conn.readTimeout = 6000
-                    conn.doOutput = true
-                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    conn.setRequestProperty("x-user-id", "auto_listener")
+            val combinedScore: Int
+            val combinedRisk: String
+            val sourceLabel: String
 
-                    val reqBody = JSONObject().apply {
-                        put("text", message)
-                        put("source", "notification")
-                        put("sourceApp", sourceApp)
-                        put("sender", sender)
-                        put("privacyPreference", "SAVE_HISTORY")
-                    }
+            if (isSafeGuard) {
+                combinedScore = if (mlScore >= 0) minOf(25, (mlScore * 0.3).toInt()) else 10
+                combinedRisk = "SAFE"
+                sourceLabel = if (onnxRes.success) "on_device_onnx_hybrid" else "offline_heuristic"
+            } else if (onnxRes.success) {
+                combinedScore = if (hasStrongRule) {
+                    maxOf(heuristicScore, ((mlScore * 0.55) + (heuristicScore * 0.45)).toInt())
+                } else {
+                    ((mlScore * 0.72) + (heuristicScore * 0.28)).toInt()
+                }.coerceIn(5, 99)
 
-                    OutputStreamWriter(conn.outputStream).use { it.write(reqBody.toString()) }
-
-                    if (conn.responseCode in 200..299) {
-                        val responseStr = conn.inputStream.bufferedReader().use { it.readText() }
-                        val responseJson = JSONObject(responseStr)
-                        if (responseJson.has("result")) {
-                            analysisJson = responseJson.getJSONObject("result")
-                            break
-                        }
-                    }
-                } catch (e: Exception) {
-                    // Try next endpoint
+                combinedRisk = when {
+                    combinedScore >= 82 -> "CRITICAL"
+                    combinedScore >= 65 -> "HIGH"
+                    combinedScore >= 40 -> "SUSPICIOUS"
+                    else -> "SAFE"
                 }
+                sourceLabel = "on_device_onnx_hybrid"
+            } else {
+                combinedScore = heuristicScore
+                combinedRisk = heuristicJson.optString("riskLevel", "SAFE")
+                sourceLabel = "offline_heuristic"
             }
 
-            // Fallback offline heuristic ML analysis if backend unreachable
-            if (analysisJson == null) {
-                analysisJson = runLocalOfflineNLP(message, sourceApp)
+            val finalCategory = if (combinedRisk == "SAFE") "Safe Communication"
+                else if (hasStrongRule) heuristicCategory
+                else "ML Flagged Fraud / Social Engineering"
+
+            val mlDetail = if (onnxRes.success) {
+                " [On-Device ${onnxRes.architecture}: ${"%.1f".format(onnxRes.confidenceScore)}% scam prob in ${"%.1f".format(onnxRes.inferenceTimeMs)}ms]"
+            } else ""
+
+            val analysisJson = JSONObject().apply {
+                put("riskLevel", combinedRisk)
+                put("riskScore", combinedScore)
+                put("scamCategory", finalCategory)
+                put("explanation", heuristicJson.optString("explanation") + mlDetail)
+                put("immediateAction", heuristicJson.optString("immediateAction"))
+                put("source", sourceLabel)
+                put("modelVersion", onnxRes.modelVersion)
             }
 
             val riskLevel = analysisJson.optString("riskLevel", "SAFE")
@@ -305,15 +311,35 @@ class SurakshaNotificationListenerService : NotificationListenerService() {
     }
 
     /**
-     * Local lightweight fallback NLP classifier if backend is offline
+     * Local offline SurakshaNLP heuristics (Layer B) + anti-false-positive safeguards
      */
     private fun runLocalOfflineNLP(text: String, source: String): JSONObject {
         val lower = text.lowercase(Locale.ROOT)
-        var riskScore = 40
-        var riskLevel = "SUSPICIOUS"
-        var category = "Suspicious Message"
-        var explanation = "This message matches common scam patterns."
-        var immediateAction = "Verify sender identity before replying."
+        val hasBadUrl = lower.contains("http") || lower.contains("bit.ly") || lower.contains("tinyurl") || lower.contains(".apk")
+        val isLegitOtp = lower.contains("otp") && (lower.contains("do not share") || lower.contains("never share")) && !hasBadUrl
+        val isLegitDelivery = (lower.contains("amazon") || lower.contains("swiggy") || lower.contains("zomato") || lower.contains("flipkart")) &&
+            (lower.contains("delivered") || lower.contains("out for delivery") || lower.contains("order")) &&
+            !lower.contains("customs") && !lower.contains("seized") && !hasBadUrl
+
+        if (isLegitOtp || isLegitDelivery) {
+            return JSONObject().apply {
+                put("riskLevel", "SAFE")
+                put("riskScore", 8)
+                put("scamCategory", if (isLegitOtp) "Legitimate OTP / Transaction" else "Legitimate Delivery Update")
+                put("explanation", "Verified standard notification with anti-fraud safety notice.")
+                put("immediateAction", "No action required.")
+                put("isLegitSafeGuard", true)
+                put("hasStrongRule", false)
+                put("source", "offline_heuristic")
+            }
+        }
+
+        var riskScore = 20
+        var riskLevel = "SAFE"
+        var category = "General Message"
+        var explanation = "Evaluated locally via SurakshaNLP heuristics."
+        var immediateAction = "Verify sender identity before clicking links or sharing OTPs."
+        var hasStrongRule = false
 
         if (lower.contains("digital arrest") || lower.contains("cbi") || lower.contains("skype") || lower.contains("warrant")) {
             riskScore = 95
@@ -321,30 +347,49 @@ class SurakshaNotificationListenerService : NotificationListenerService() {
             category = "Digital Arrest Extortion"
             explanation = "Fake law enforcement / CBI impersonation threat detected."
             immediateAction = "Disconnect immediately. Police/CBI never arrest via WhatsApp/Skype."
-        } else if (lower.contains("kyc") || lower.contains("block") || lower.contains("freeze") || lower.contains("sbi") || lower.contains("yono")) {
+            hasStrongRule = true
+        } else if (lower.contains("kyc") || lower.contains("block") || lower.contains("freeze") || lower.contains("yono") || lower.contains("बंद") || lower.contains("બંધ")) {
             riskScore = 90
             riskLevel = "HIGH"
             category = "Bank / KYC Deception"
             explanation = "Fake urgency claiming your bank account or card will be blocked."
             immediateAction = "Do NOT click the link. Banks never send blocking threats via personal numbers."
-        } else if (lower.contains("electricity") || lower.contains("bijli") || lower.contains("power cut") || lower.contains("discom")) {
+            hasStrongRule = true
+        } else if (lower.contains("electricity") || lower.contains("bijli") || lower.contains("power cut") || lower.contains("discom") || lower.contains("વીજળી")) {
             riskScore = 85
             riskLevel = "HIGH"
             category = "Electricity Bill Scam"
             explanation = "Threatening immediate disconnection of electricity."
             immediateAction = "Do NOT call the number. Check your official electricity provider portal."
-        } else if (lower.contains("otp") || lower.contains("upi pin") || lower.contains("cvv")) {
+            hasStrongRule = true
+        } else if ((lower.contains("otp") || lower.contains("upi pin") || lower.contains("cvv")) && (lower.contains("share") || lower.contains("send") || lower.contains("verify") || hasBadUrl)) {
             riskScore = 88
             riskLevel = "HIGH"
             category = "Credential Harvesting"
             explanation = "Demands sensitive OTP or UPI credentials."
             immediateAction = "Never share OTP or enter your UPI PIN to receive money."
-        } else if (lower.contains("job") || lower.contains("part time") || lower.contains("daily income") || lower.contains("telegram")) {
+            hasStrongRule = true
+        } else if (lower.contains("fedex") || lower.contains("dhl") || lower.contains("customs") || lower.contains("parcel") || lower.contains("trai")) {
             riskScore = 80
+            riskLevel = "HIGH"
+            category = "Courier / Customs Seizure"
+            explanation = "Fraudulent parcel or TRAI seizure notice demanding settlement payment."
+            immediateAction = "Do NOT pay customs or clearance fees over UPI or phone."
+            hasStrongRule = true
+        } else if (lower.contains("lottery") || lower.contains("kbc") || lower.contains("prize") || lower.contains("inaam")) {
+            riskScore = 75
+            riskLevel = "HIGH"
+            category = "Lottery & Prize Advance-Fee"
+            explanation = "Fake lottery prize requesting upfront processing or registration fees."
+            immediateAction = "Never pay fees to claim a lottery or prize."
+            hasStrongRule = true
+        } else if (lower.contains("job") || lower.contains("part time") || lower.contains("daily income") || lower.contains("telegram")) {
+            riskScore = 75
             riskLevel = "HIGH"
             category = "Task / Investment Fraud"
             explanation = "Promises unrealistic daily income for simple tasks."
             immediateAction = "Do not pay any 'registration' or 'prepaid task' fee."
+            hasStrongRule = true
         }
 
         return JSONObject().apply {
@@ -353,6 +398,8 @@ class SurakshaNotificationListenerService : NotificationListenerService() {
             put("scamCategory", category)
             put("explanation", explanation)
             put("immediateAction", immediateAction)
+            put("isLegitSafeGuard", false)
+            put("hasStrongRule", hasStrongRule)
             put("source", "offline_heuristic")
         }
     }

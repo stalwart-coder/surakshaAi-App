@@ -34,7 +34,7 @@ async function analyzeAudioRecording(audioBuffer, originalFilename, mimeType = '
       wordCount: userEditedTranscript.trim().split(/\s+/).length,
       provider: 'manual',
     };
-    return buildAnalysisResult(sttData, userEditedTranscript.trim());
+    return await buildAnalysisResult(sttData, userEditedTranscript.trim());
   }
 
   // Step 1: Validate audio before sending to STT
@@ -52,15 +52,15 @@ async function analyzeAudioRecording(audioBuffer, originalFilename, mimeType = '
   // - Timeout
   const sttData = await transcribeAudioBuffer(audioBuffer, originalFilename, mimeType);
 
-  return buildAnalysisResult(sttData, sttData.transcriptText);
+  return await buildAnalysisResult(sttData, sttData.transcriptText);
 }
 
 /**
  * Build the full analysis result from STT output.
  */
-function buildAnalysisResult(sttData, transcriptText) {
+async function buildAnalysisResult(sttData, transcriptText) {
   // Step 3: NLP / ML threat analysis on the transcript text
-  const nlpResult = analyzeTextMessage(transcriptText);
+  const nlpResult = await analyzeTextMessage(transcriptText);
 
   // Step 4: Extract voice-modality-specific threat indicators
   const lower = transcriptText.toLowerCase();

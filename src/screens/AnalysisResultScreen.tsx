@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Share, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Share } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AnalysisResult } from '../types/security';
-import { RiskBadgeNative } from '../components/native/RiskBadgeNative';
-import { RiskMeterNative } from '../components/native/RiskMeterNative';
 import { ManipulationRadarNative } from '../components/native/ManipulationRadarNative';
 import { VerificationChecklistNative } from '../components/native/VerificationChecklistNative';
 import { saveEvidenceToVault } from '../services/api/apiClient';
+import { saveLocalEvidence } from '../services/storage/evidenceVault';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING } from '../theme/tokens';
+import { showAlert } from '../utils/alerts';
+import { PrimaryButton, SecondaryButton, ScanResultCard, SectionHeader } from '../components/ui';
 
 interface AnalysisResultScreenProps {
   result: AnalysisResult;
@@ -22,268 +23,315 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
   onBack,
   onOpenSOS,
 }) => {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const [isSaved, setIsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const isCriticalOrHigh = result.riskLevel === 'CRITICAL' || result.riskLevel === 'HIGH';
+  const isHighOrCritical = result.riskLevel === 'CRITICAL' || result.riskLevel === 'HIGH';
 
   const handleSaveToVault = async () => {
     setSaving(true);
+    const payload = {
+      title: `${result.scamCategory} Check`,
+      scamCategory: result.scamCategory,
+      type: result.type,
+      content: result.inputContent,
+      riskLevel: result.riskLevel,
+      notes: `Risk score ${result.riskScore}% with ${result.manipulationTactics?.length || 0} manipulation indicators.`,
+      tags: [result.scamCategory, ...(result.detectedLanguages || []).map((l) => l.name)],
+    };
     try {
-      await saveEvidenceToVault({
-        title: `${result.scamCategory} Threat Snapshot`,
-        scamCategory: result.scamCategory,
-        type: result.type,
-        content: result.inputContent,
-        riskLevel: result.riskLevel,
-        notes: `SurakshaNLP flagged ${result.riskScore}% risk with ${result.manipulationTactics?.length || 0} coercion triggers.`,
-        tags: [result.scamCategory, ...(result.detectedLanguages || []).map((l) => l.name)],
+      const savedBackend = await saveEvidenceToVault(payload);
+      await saveLocalEvidence({
+        ...payload,
+        id: savedBackend?.id,
+        caseReferenceId: savedBackend?.caseReferenceId,
+        dateAdded: savedBackend?.dateAdded,
+        sha256Fingerprint: (savedBackend as any)?.sha256Fingerprint,
       });
       setIsSaved(true);
-      Alert.alert('Saved to Vault', 'Encrypted evidence securely stored in your on-device Locker.');
+      showAlert('Saved', 'Added to your Evidence Vault.');
     } catch {
+      const { isDuplicate } = await saveLocalEvidence(payload);
       setIsSaved(true);
-      Alert.alert('Saved to Vault', 'Threat record stored in local locker.');
+      showAlert(
+        isDuplicate ? 'Already saved' : 'Saved locally',
+        isDuplicate
+          ? 'A matching record is already in your Evidence Vault.'
+          : 'Saved on this device. Connect to the server to sync.'
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  const handleShareOnWhatsApp = () => {
-    const message = `🚨 *Suraksha AI Scam Alert*\n\nI just scanned a message and it was flagged as *${result.scamCategory}* (Risk Score: ${result.riskScore}%).\n\n⚠️ *Warning:* ${result.explanation}\n\nPlease be careful and do NOT send money or OTPs! Stay safe with Suraksha AI.`;
-    const url = `whatsapp://send?text=${encodeURIComponent(message)}`;
-    Linking.openURL(url).catch(() => {
-      Share.share({ message }).catch(() => {});
-    });
+  const handleShareWarning = async () => {
+    const shareText = `Suraksha AI Scan Result
+Risk Level: ${result.riskLevel} (${result.riskScore}%)
+Category: ${result.scamCategory}
+Recommendation: ${result.immediateAction || 'Verify through an official source before responding or making a payment.'}`;
+
+    try {
+      await Share.share({
+        title: 'Suraksha AI Scan Result',
+        message: shareText,
+      });
+    } catch { }
   };
 
-  const handleReportCybercrime = () => {
-    Linking.openURL('https://cybercrime.gov.in').catch(() => {
-      Alert.alert('Cyber Crime Portal', 'Please visit https://cybercrime.gov.in or dial 1930 to lodge an official complaint.');
-    });
-  };
+  const recommendedActions =
+    result.stepByStepPlaybook && result.stepByStepPlaybook.length > 0
+      ? result.stepByStepPlaybook
+      : isHighOrCritical
+        ? [
+          'Do not click links or download files from this message.',
+          'Never share your OTP, UPI PIN, card CVV, or banking passwords.',
+          'Verify independently using the official app, website, or helpline.',
+          'Report suspected cyber fraud on 1930 or cybercrime.gov.in.',
+        ]
+        : [
+          'Still check sender details carefully before clicking unfamiliar links.',
+          'Never share OTPs or PINs with anyone.',
+        ];
 
   return (
     <ScrollView
       contentContainerStyle={[styles.container, { backgroundColor: colors.background }]}
       showsVerticalScrollIndicator={false}
     >
-      {/* Top Metadata Row (No duplicate back button) */}
-      <View style={styles.topMetaRow}>
-        <View style={[styles.dossierBadge, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : colors.surface, borderColor: colors.border }]}>
-          <Ionicons name="document-text-outline" size={12} color={colors.textMuted} style={{ marginRight: 4 }} />
-          <Text style={[styles.dossierText, { color: colors.textMuted }]}>
-            DOSSIER #{result.id ? result.id.slice(0, 8).toUpperCase() : 'SRK-902'}
-          </Text>
+      {/* Meta Summary */}
+      <View style={styles.metaRow}>
+        <View style={[styles.chip, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}>
+          <Ionicons name="shield-outline" size={14} color={colors.primary} />
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Scan Result</Text>
         </View>
-
-        <View
-          style={[
-            styles.sourceBadge,
-            {
-              backgroundColor: result.source === 'ml_model' ? (isDark ? 'rgba(99, 102, 241, 0.2)' : '#e0e7ff') : colors.surface,
-              borderColor: result.source === 'ml_model' ? '#6366f1' : colors.border,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.sourceBadgeText,
-              { color: result.source === 'ml_model' ? (isDark ? '#a5b4fc' : '#4338ca') : colors.textSecondary },
-            ]}
-          >
-            {result.source === 'ml_model' ? '🤖 AI Model (MuRIL)' : '⚡ Offline Heuristic'}
-          </Text>
-        </View>
-      </View>
-
-      {/* Main Threat Classification Card */}
-      <View
-        style={[
-          styles.resultCard,
-          {
-            borderColor: isCriticalOrHigh ? colors.danger : colors.success,
-            backgroundColor: colors.card,
-          },
-        ]}
-      >
-        <View style={styles.cardHeader}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={[styles.cardSubtitle, { color: isCriticalOrHigh ? colors.danger : colors.success }]}>
-              {isCriticalOrHigh ? 'THREAT DETECTED' : 'SAFETY VERIFIED'}
-            </Text>
-            <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={2}>
-              {result.scamCategory}
+        {result.detectedLanguages && result.detectedLanguages.length > 0 && (
+          <View style={[styles.chip, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}>
+            <Ionicons name="language-outline" size={14} color={colors.primary} />
+            <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
+              {result.detectedLanguages.map((l) => l.name).join(' / ')}
             </Text>
           </View>
-          <RiskBadgeNative level={result.riskLevel} size="md" />
-        </View>
-
-        {/* Risk Score Meter */}
-        <RiskMeterNative score={result.riskScore} level={result.riskLevel} />
-
-        {/* Immediate Directive Banner */}
-        <View
-          style={[
-            styles.actionDirectiveBanner,
-            {
-              backgroundColor: isCriticalOrHigh ? colors.dangerSurface : colors.successSurface,
-              borderColor: isCriticalOrHigh ? colors.danger : colors.success,
-            },
-          ]}
-        >
-          <Ionicons
-            name={isCriticalOrHigh ? 'alert-circle' : 'checkmark-circle'}
-            size={22}
-            color={isCriticalOrHigh ? colors.danger : colors.success}
-            style={{ marginRight: 8, marginTop: 1 }}
-          />
-          <View style={{ flex: 1 }}>
-            <Text
-              style={[
-                styles.directiveTitle,
-                { color: isCriticalOrHigh ? colors.danger : colors.success },
-              ]}
-            >
-              {isCriticalOrHigh
-                ? '🛑 HIGH RISK SCAM DETECTED'
-                : '✅ SAFE: NO SCAM INDICATORS'}
-            </Text>
-            <Text style={[styles.directiveDesc, { color: colors.text }]}>
-              {isCriticalOrHigh
-                ? (result.immediateAction || 'Do not transfer money, share OTPs, or install APK files. Disconnect contact immediately.')
-                : 'Message does not exhibit psychological pressure or known extortion signatures.'}
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {/* 2x2 Quick Action Buttons Grid */}
-      <View style={styles.actionGrid}>
-        {isCriticalOrHigh && onOpenSOS && (
-          <TouchableOpacity
-            onPress={onOpenSOS}
-            activeOpacity={0.8}
-            style={[styles.actionGridItem, { backgroundColor: colors.danger }]}
-          >
-            <Ionicons name="warning" size={18} color="#ffffff" />
-            <Text style={styles.actionGridItemText}>Emergency SOS</Text>
-          </TouchableOpacity>
         )}
-
-        <TouchableOpacity
-          onPress={handleShareOnWhatsApp}
-          activeOpacity={0.8}
-          style={[styles.actionGridItem, { backgroundColor: '#25D366' }]}
-        >
-          <Ionicons name="logo-whatsapp" size={18} color="#ffffff" />
-          <Text style={styles.actionGridItemText}>Warn Family</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={handleSaveToVault}
-          disabled={isSaved || saving}
-          activeOpacity={0.8}
-          style={[
-            styles.actionGridItem,
-            {
-              backgroundColor: isSaved ? (isDark ? 'rgba(99,102,241,0.15)' : '#e0e7ff') : colors.primary,
-              borderWidth: isSaved ? 1 : 0,
-              borderColor: colors.primary,
-            },
-          ]}
-        >
-          <Ionicons
-            name={isSaved ? 'checkmark-circle' : 'lock-closed'}
-            size={18}
-            color={isSaved ? colors.primaryLight : '#ffffff'}
-          />
-          <Text
-            style={[
-              styles.actionGridItemText,
-              { color: isSaved ? colors.primaryLight : '#ffffff' },
-            ]}
-          >
-            {isSaved ? 'In Evidence Locker' : 'Save to Locker'}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={handleReportCybercrime}
-          activeOpacity={0.8}
-          style={[
-            styles.actionGridItem,
-            {
-              backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : colors.card,
-              borderWidth: 1,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <Ionicons name="flag-outline" size={18} color={colors.text} />
-          <Text style={[styles.actionGridItemText, { color: colors.text }]}>Report (1930)</Text>
-        </TouchableOpacity>
       </View>
 
-      {/* AI Forensic Intelligence Explanation */}
+      {/* Primary Assessment Card */}
+      <ScanResultCard result={result} />
+
+      {/* Separate Risk Score vs Confidence Metrics */}
       <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={styles.sectionCardHeader}>
-          <Ionicons name="analytics" size={18} color={colors.primaryLight} style={{ marginRight: 6 }} />
-          <Text style={[styles.sectionHeading, { color: colors.text }]}>
-            AI Forensic Analysis
-          </Text>
+        <View style={{ flexDirection: 'row', gap: SPACING.sm }}>
+          <View style={[styles.metricTile, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Risk score</Text>
+            <Text style={[TYPOGRAPHY.statNumber, { color: isHighOrCritical ? colors.danger : colors.text }]}>
+              {result.riskScore}%
+            </Text>
+          </View>
+          <View style={[styles.metricTile, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Confidence</Text>
+            <Text style={[TYPOGRAPHY.statNumber, { color: colors.primary }]}>
+              {typeof result.confidence === 'number'
+                ? `${Math.round(result.confidence)}%`
+                : typeof result.ocrConfidence === 'number'
+                  ? `${Math.round(result.ocrConfidence)}%`
+                  : typeof result.mlProbability === 'number'
+                    ? `${Math.round(result.mlProbability * 100)}%`
+                    : '—'}
+            </Text>
+          </View>
         </View>
-        <Text style={[styles.explanationText, { color: colors.textSecondary }]}>
-          {result.explanation}
+        <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 6 }]}>
+          Risk score measures threat severity; confidence reflects how strongly the available signal supports this assessment.
         </Text>
       </View>
 
-      {/* Psychological Manipulation Radar */}
+      {/* QR Decoded Details (never auto-opens or initiates payment) */}
+      {result.qrDecoded && (
+        <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: 6 }]}>
+            Decoded QR payload ({result.qrDecoded.payloadType})
+          </Text>
+          {result.qrDecoded.upiDetails?.pa && (
+            <Text style={[TYPOGRAPHY.subText, { color: colors.text, marginBottom: 2 }]}>
+              Payee UPI: {result.qrDecoded.upiDetails.pa}
+            </Text>
+          )}
+          {result.qrDecoded.upiDetails?.pn && (
+            <Text style={[TYPOGRAPHY.subText, { color: colors.text, marginBottom: 2 }]}>
+              Name: {result.qrDecoded.upiDetails.pn}
+            </Text>
+          )}
+          {result.qrDecoded.upiDetails?.am && (
+            <Text style={[TYPOGRAPHY.subText, { color: colors.warning, marginBottom: 4 }]}>
+              Amount requested: ₹{result.qrDecoded.upiDetails.am}
+            </Text>
+          )}
+          <View style={[styles.quoteBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[TYPOGRAPHY.caption, { color: colors.text }]} numberOfLines={4}>
+              {result.qrDecoded.rawData}
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* URL Redirect & Threat-Intel Details */}
+      {result.urlAnalysis && (
+        <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: 6 }]}>
+            Domain &amp; threat intelligence
+          </Text>
+          <Text style={[TYPOGRAPHY.subText, { color: colors.text }]}>
+            Domain: {result.urlAnalysis.domain}
+          </Text>
+          {result.urlAnalysis.redirectChain && result.urlAnalysis.redirectChain.length > 1 && (
+            <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, marginTop: 4 }]}>
+              Redirects ({result.urlAnalysis.redirectChain.length - 1}): {result.urlAnalysis.redirectChain.join(' → ')}
+            </Text>
+          )}
+          {result.urlAnalysis.threatIntel && (
+            <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 4 }]}>
+              Threat intel: {result.urlAnalysis.threatIntel.checked
+                ? `${result.urlAnalysis.threatIntel.provider || 'External'} (${result.urlAnalysis.threatIntel.verdict})`
+                : `Unavailable (${result.urlAnalysis.threatIntel.verdict || 'heuristic only'})`}
+            </Text>
+          )}
+        </View>
+      )}
+
+      {/* Extracted Indicators (URLs, Phones, UPI IDs, Payment Instructions) */}
+      {result.extractedEntities &&
+        ((result.extractedEntities.urls?.length || 0) > 0 ||
+          (result.extractedEntities.phoneNumbers?.length || 0) > 0 ||
+          (result.extractedEntities.upiIds?.length || 0) > 0 ||
+          (result.extractedEntities.paymentInstructions?.length || 0) > 0) && (
+          <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: 6 }]}>
+              Extracted information
+            </Text>
+            {result.extractedEntities.urls?.map((u, i) => (
+              <Text key={`url-${i}`} style={[TYPOGRAPHY.caption, { color: colors.primary, marginBottom: 3 }]}>
+                URL: {u}
+              </Text>
+            ))}
+            {result.extractedEntities.phoneNumbers?.map((p, i) => (
+              <Text key={`ph-${i}`} style={[TYPOGRAPHY.caption, { color: colors.text, marginBottom: 3 }]}>
+                Phone: {p}
+              </Text>
+            ))}
+            {result.extractedEntities.upiIds?.map((u, i) => (
+              <Text key={`upi-${i}`} style={[TYPOGRAPHY.caption, { color: colors.text, marginBottom: 3 }]}>
+                UPI ID: {u}
+              </Text>
+            ))}
+            {result.extractedEntities.paymentInstructions?.map((pi, i) => (
+              <Text key={`pay-${i}`} style={[TYPOGRAPHY.caption, { color: colors.warning, marginBottom: 3 }]}>
+                Payment phrase: {pi}
+              </Text>
+            ))}
+          </View>
+        )}
+
+      {/* Limitations Notice */}
+      {result.limitations && result.limitations.length > 0 && (
+        <View style={[styles.noticeCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}>
+          <Ionicons name="information-circle-outline" size={18} color={colors.textSecondary} />
+          <View style={{ flex: 1 }}>
+            <Text style={[TYPOGRAPHY.label, { color: colors.text }]}>Assessment limitations</Text>
+            {result.limitations.map((lim, i) => (
+              <Text key={`lim-${i}`} style={[TYPOGRAPHY.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+                • {lim}
+              </Text>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {/* Impersonation Note if detected */}
+      {result.impersonatedEntity && (
+        <View style={[styles.noticeCard, { backgroundColor: colors.warningSoft, borderColor: colors.warningBorder }]}>
+          <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
+          <View style={{ flex: 1 }}>
+            <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text }]}>
+              Possible impersonation: {result.impersonatedEntity}
+            </Text>
+            {result.officialSourceWarning && (
+              <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginTop: 2 }]}>
+                {result.officialSourceWarning}
+              </Text>
+            )}
+          </View>
+        </View>
+      )}
+
+      {/* Checked Input Preview */}
+      {!!result.inputContent && (
+        <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: 6 }]}>
+            Analysed content
+          </Text>
+          <View style={[styles.quoteBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[TYPOGRAPHY.subText, { color: colors.text }]} numberOfLines={6}>
+              {result.inputContent}
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* Psychological Manipulation Indicators */}
       {result.manipulationTactics && result.manipulationTactics.length > 0 && (
         <View style={{ marginTop: SPACING.xs }}>
           <ManipulationRadarNative tactics={result.manipulationTactics} />
         </View>
       )}
 
-      {/* Actionable Verification Checklist */}
+      {/* Recommended Actions */}
       <View style={{ marginTop: SPACING.xs }}>
         <VerificationChecklistNative
-          title="ACTIONABLE SAFETY PLAYBOOK"
-          steps={
-            result.stepByStepPlaybook && result.stepByStepPlaybook.length > 0
-              ? result.stepByStepPlaybook
-              : [
-                  'Never share your 6-digit OTP, UPI PIN, or NetBanking password with anyone.',
-                  'Verify official sender identity on official bank website or 1930 helpline.',
-                  'Do not download .apk files or click shortened unverified links.',
-                  'If you transferred funds under pressure, immediately call 1930 to freeze transaction.',
-                ]
-          }
+          steps={recommendedActions}
+          title="Recommended next actions"
         />
       </View>
 
-      {/* Scanned Input Snapshot */}
-      <View style={[styles.inputSnapshotCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <Text style={[styles.snapshotLabel, { color: colors.textSecondary }]}>
-          SCANNED CONTENT
-        </Text>
-        <Text style={[styles.snapshotContent, { color: colors.textMuted }]} numberOfLines={4}>
-          "{result.inputContent}"
-        </Text>
+      {/* Disclaimer & Actions */}
+      <SectionHeader title="Actions" />
+      <View style={styles.actionsStack}>
+        <View style={styles.actionsRow}>
+          <View style={{ flex: 1 }}>
+            <SecondaryButton
+              label={isSaved ? 'Saved' : saving ? 'Saving...' : 'Save to Vault'}
+              icon={isSaved ? 'bookmark' : 'bookmark-outline'}
+              onPress={handleSaveToVault}
+              disabled={saving || isSaved}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <SecondaryButton
+              label="Share result"
+              icon="share-outline"
+              onPress={handleShareWarning}
+            />
+          </View>
+        </View>
+
+        {isHighOrCritical && onOpenSOS && (
+          <PrimaryButton
+            label="Get Emergency Help (1930)"
+            icon="call-outline"
+            variant="danger"
+            onPress={onOpenSOS}
+          />
+        )}
+
+        <PrimaryButton
+          label="Scan another item"
+          icon="scan-outline"
+          onPress={onBack}
+        />
       </View>
 
-      {/* Big Primary Action: Scan Another */}
-      <View style={styles.bottomActionRow}>
-        <TouchableOpacity
-          onPress={onBack}
-          activeOpacity={0.85}
-          style={[styles.primaryScanBtn, { backgroundColor: colors.primary }]}
-        >
-          <Ionicons name="scan" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-          <Text style={styles.primaryScanBtnText}>Scan Another Message</Text>
-        </TouchableOpacity>
-      </View>
+      <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, textAlign: 'center', marginTop: SPACING.md }]}>
+        Suraksha AI provides automated risk guidance. Always verify urgent requests with the official organization directly.
+      </Text>
     </ScrollView>
   );
 };
@@ -294,153 +342,53 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.sm,
     paddingBottom: 110,
   },
-  topMetaRow: {
+  metaRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: SPACING.xs,
     marginBottom: SPACING.sm,
   },
-  dossierBadge: {
+  metricTile: {
+    flex: 1,
+    padding: SPACING.sm,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    alignItems: 'flex-start',
+  },
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-  },
-  dossierText: {
-    fontSize: 10,
-    fontWeight: '800',
-    fontFamily: 'monospace',
-  },
-  sourceBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    gap: 5,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 5,
     borderRadius: RADIUS.full,
     borderWidth: 1,
   },
-  sourceBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  resultCard: {
-    borderRadius: RADIUS.xl,
-    padding: SPACING.md,
-    borderWidth: 1.5,
-    marginBottom: SPACING.sm,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  cardSubtitle: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-  },
-  cardTitle: {
-    fontSize: 17,
-    fontWeight: '900',
-    marginTop: 2,
-  },
-  actionDirectiveBanner: {
+  noticeCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    padding: SPACING.md,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    marginTop: SPACING.md,
-  },
-  directiveTitle: {
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0.4,
-  },
-  directiveDesc: {
-    fontSize: 11,
-    marginTop: 3,
-    lineHeight: 16,
-  },
-  actionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginVertical: SPACING.xs,
-    gap: SPACING.xs,
-  },
-  actionGridItem: {
-    width: '48.5%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 13,
-    paddingHorizontal: 8,
+    gap: SPACING.sm,
     borderRadius: RADIUS.lg,
-    minHeight: 46,
-  },
-  actionGridItemText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '800',
+    borderWidth: 1,
+    padding: SPACING.md,
+    marginTop: SPACING.sm,
   },
   sectionCard: {
     borderRadius: RADIUS.lg,
-    padding: SPACING.md,
     borderWidth: 1,
-    marginVertical: SPACING.xs,
-  },
-  sectionCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  sectionHeading: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  explanationText: {
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  inputSnapshotCard: {
-    borderRadius: RADIUS.md,
     padding: SPACING.md,
-    borderWidth: 1,
     marginTop: SPACING.sm,
   },
-  snapshotLabel: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-    marginBottom: 4,
+  quoteBox: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    padding: SPACING.sm,
   },
-  snapshotContent: {
-    fontSize: 11,
-    fontStyle: 'italic',
-    lineHeight: 16,
+  actionsStack: {
+    gap: SPACING.sm,
   },
-  bottomActionRow: {
-    marginTop: SPACING.md,
-    marginBottom: SPACING.md,
-  },
-  primaryScanBtn: {
+  actionsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: RADIUS.xl,
-    elevation: 3,
-    shadowColor: '#6366f1',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-  },
-  primaryScanBtnText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '800',
+    gap: SPACING.sm,
   },
 });

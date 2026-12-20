@@ -1,46 +1,61 @@
+// Legacy color exports kept mapped to the unified Suraksha AI Navy & Security Blue palette
+// so older style imports render cohesively alongside ThemeContext tokens.
+
 export const COLORS = {
-  // Brand
-  primary: '#059669',
-  primaryDark: '#047857',
-  primaryLight: '#10b981',
-  primaryMuted: 'rgba(5, 150, 105, 0.15)',
+  background: '#F6F8FB',
+  surface: '#FFFFFF',
+  surfaceLight: '#F1F5F9',
+  surfaceHighlight: '#E2E8F0',
 
-  // Backgrounds (Dark Mode)
-  bgDark: '#080d1a',
-  cardDark: '#0f172a',
-  surfaceDark: '#1e293b',
-  borderDark: '#334155',
+  primary: '#0B1F3A',
+  primaryLight: '#1D5FD6',
+  primaryDark: '#071529',
+  primaryAccent: '#1D5FD6',
 
-  // Backgrounds (Light Mode)
-  bgLight: '#f8fafc',
-  cardLight: '#ffffff',
-  surfaceLight: '#f1f5f9',
-  borderLight: '#e2e8f0',
+  text: '#0F172A',
+  textSecondary: '#475569',
+  textMuted: '#64748B',
 
-  // Risk Levels
-  riskSafe: '#10b981',
-  riskSafeBg: 'rgba(16, 185, 129, 0.15)',
-  riskLow: '#3b82f6',
-  riskLowBg: 'rgba(59, 130, 246, 0.15)',
-  riskSuspicious: '#f59e0b',
-  riskSuspiciousBg: 'rgba(245, 158, 11, 0.15)',
-  riskHigh: '#f97316',
-  riskHighBg: 'rgba(249, 115, 22, 0.15)',
-  riskCritical: '#ef4444',
-  riskCriticalBg: 'rgba(239, 68, 68, 0.2)',
+  border: '#E2E8F0',
+  borderLight: '#CBD5E1',
 
-  // Text
-  textDarkPrimary: '#f8fafc',
-  textDarkSecondary: '#94a3b8',
-  textDarkMuted: '#64748b',
+  riskSafe: '#15803D',
+  riskSafeBg: '#ECFDF5',
 
-  textLightPrimary: '#0f172a',
-  textLightSecondary: '#475569',
-  textLightMuted: '#94a3b8',
+  riskLow: '#1D5FD6',
+  riskLowBg: '#EFF6FF',
 
-  // Accents
-  accentPurple: '#8b5cf6',
-  accentBlue: '#0ea5e9',
-  accentRose: '#f43f5e',
-  accentAmber: '#d97706',
+  riskSuspicious: '#B45309',
+  riskSuspiciousBg: '#FFFBEB',
+
+  riskHigh: '#C2410C',
+  riskHighBg: '#FFF7ED',
+
+  riskCritical: '#B91C1C',
+  riskCriticalBg: '#FEF2F2',
+};
+
+export type RiskColorSet = {
+  color: string;
+  bg: string;
+  border: string;
+  label: string;
+};
+
+export const getRiskColors = (level: string): RiskColorSet => {
+  switch (level) {
+    case 'SAFE':
+      return { color: COLORS.riskSafe, bg: COLORS.riskSafeBg, border: '#BBF7D0', label: 'Safe' };
+    case 'LOW':
+      return { color: COLORS.riskLow, bg: COLORS.riskLowBg, border: '#BFDBFE', label: 'Low Risk' };
+    case 'MEDIUM':
+    case 'SUSPICIOUS':
+      return { color: COLORS.riskSuspicious, bg: COLORS.riskSuspiciousBg, border: '#FDE68A', label: 'Medium Risk' };
+    case 'HIGH':
+      return { color: COLORS.riskHigh, bg: COLORS.riskHighBg, border: '#FED7AA', label: 'High Risk' };
+    case 'CRITICAL':
+      return { color: COLORS.riskCritical, bg: COLORS.riskCriticalBg, border: '#FECACA', label: 'Critical Risk' };
+    default:
+      return { color: COLORS.textMuted, bg: COLORS.surfaceLight, border: COLORS.border, label: 'Unknown' };
+  }
 };

@@ -1,13 +1,13 @@
-import React, { useState, useCallback } from "react";
-import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView,
-} from "react-native";
+import React, { useState } from "react";
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../theme/ThemeContext";
 import { RADIUS, SPACING } from "../theme/tokens";
 import { TYPOGRAPHY } from "../theme/typography";
-import { requestSmsPermission, checkSmsPermission } from "../services/monitoring/smsMonitor";
-import { requestMicrophonePermission, checkMicrophonePermission } from "../services/audio/callGuardService";
+import { PrimaryButton } from "../components/ui";
+import { requestSmsPermission } from "../services/monitoring/smsMonitor";
+import { requestMicrophonePermission } from "../services/audio/callGuardService";
 import { openNotificationAccessSettings } from "../services/monitoring/notificationListenerGuide";
 import { surakshaStorage, STORAGE_KEYS } from "../services/storage/asyncStorage";
 
@@ -19,8 +19,7 @@ type StepKey = "sms" | "notification" | "microphone";
 
 interface Step {
   key: StepKey;
-  icon: string;
-  iconColor: string;
+  icon: keyof typeof Ionicons.glyphMap;
   title: string;
   description: string;
   note: string;
@@ -31,38 +30,40 @@ interface Step {
 const STEPS: Step[] = [
   {
     key: "sms",
-    icon: "mail-open",
-    iconColor: "#22c55e",
-    title: "SMS Scam Protection",
-    description: "Allow Suraksha AI to check your SMS inbox for scam messages.\n\nNew messages are scanned automatically. Suspicious ones are sent to the AI for analysis. Safe messages are never stored or uploaded.",
-    note: "You can disable this at any time in Auto Protection Settings.",
-    buttonLabel: "Enable SMS Protection",
-    optional: false,
+    icon: "chatbox-ellipses-outline",
+    title: "SMS screening",
+    description:
+      "Allow Suraksha AI to check incoming SMS alerts locally for common scam indicators.\n\nOnly flagged messages are highlighted. Safe personal messages stay private on your device.",
+    note: "You can change this anytime in Notification Access settings.",
+    buttonLabel: "Enable SMS screening",
+    optional: true,
   },
   {
     key: "notification",
-    icon: "notifications",
-    iconColor: "#f59e0b",
-    title: "WhatsApp & Telegram Protection",
-    description: "Allow Suraksha AI to access Notification Access in Android Settings.\n\nThis lets it analyze the text visible in WhatsApp and Telegram notifications.\n\nNote: Full encrypted chats are never accessible — only the preview text shown in your notification tray.",
-    note: "Android requires you to grant this manually in system settings.",
-    buttonLabel: "Open Notification Access Settings",
+    icon: "notifications-outline",
+    title: "WhatsApp and Telegram alerts",
+    description:
+      "Grant Notification Access in Android Settings to screen incoming notification previews.\n\nSuraksha AI only checks notification preview text and never reads full chat history.",
+    note: "Android requires you to enable Notification Access manually in system settings.",
+    buttonLabel: "Open Notification Settings",
     optional: true,
   },
   {
     key: "microphone",
-    icon: "mic",
-    iconColor: "#ef4444",
+    icon: "mic-outline",
     title: "Live Call Guard",
-    description: "Allow microphone access to use Live Call Guard.\n\nWhen enabled, Call Guard listens for known scam speech patterns — such as digital arrest threats, fake police calls, or pressure to transfer money.\n\nRecording only runs when you manually activate Call Guard.",
-    note: "Microphone is never used without your explicit activation.",
-    buttonLabel: "Enable Microphone Access",
+    description:
+      "Allow optional microphone access when you want to check suspicious calls on speakerphone.\n\nListening only runs while Call Guard is switched on manually.",
+    note: "The microphone stays off unless you turn on Call Guard.",
+    buttonLabel: "Enable microphone access",
     optional: true,
   },
 ];
 
-export const PermissionOnboardingScreen: React.FC<PermissionOnboardingScreenProps> = ({ onComplete }) => {
-  const { colors, isDark } = useTheme();
+export const PermissionOnboardingScreen: React.FC<PermissionOnboardingScreenProps> = ({
+  onComplete,
+}) => {
+  const { colors } = useTheme();
   const [currentStep, setCurrentStep] = useState(0);
   const [statuses, setStatuses] = useState<Record<StepKey, "idle" | "granted" | "denied">>({
     sms: "idle",
@@ -77,7 +78,6 @@ export const PermissionOnboardingScreen: React.FC<PermissionOnboardingScreenProp
     setLoading(true);
     const key = step.key;
 
-    // 5-second timeout so the button never stays stuck
     const withTimeout = <T,>(promise: Promise<T>, fallback: T): Promise<T> =>
       Promise.race([
         promise,
@@ -96,7 +96,7 @@ export const PermissionOnboardingScreen: React.FC<PermissionOnboardingScreenProp
         setStatuses((s) => ({ ...s, microphone: granted ? "granted" : "denied" }));
       }
     } catch {
-      // permission request failed — proceed anyway
+      // Proceed even if permission is declined
     } finally {
       setLoading(false);
       goNext();
@@ -118,101 +118,108 @@ export const PermissionOnboardingScreen: React.FC<PermissionOnboardingScreenProp
 
   const getStatusColor = (key: StepKey) => {
     const s = statuses[key];
-    if (s === "granted") return "#22c55e";
-    if (s === "denied") return "#ef4444";
-    return colors.border;
+    if (s === "granted") return colors.success;
+    if (s === "denied") return colors.textMuted;
+    return colors.borderStrong;
   };
 
-  const getStatusIcon = (key: StepKey) => {
+  const getStatusIcon = (key: StepKey): keyof typeof Ionicons.glyphMap => {
     const s = statuses[key];
-    if (s === "granted") return "checkmark-circle";
-    if (s === "denied") return "close-circle";
+    if (s === "granted") return "checkmark-circle-outline";
+    if (s === "denied") return "close-circle-outline";
     return "ellipse-outline";
   };
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]}>
-      {/* Progress dots */}
-      <View style={styles.progressRow}>
-        {STEPS.map((s, i) => (
-          <View
-            key={s.key}
-            style={[
-              styles.dot,
-              {
-                backgroundColor: i === currentStep
-                  ? colors.primary
-                  : i < currentStep
-                  ? "#22c55e"
-                  : colors.border,
-                width: i === currentStep ? 24 : 8,
-              },
-            ]}
-          />
-        ))}
+      <View style={styles.topRow}>
+        <View style={styles.progressRow}>
+          {STEPS.map((s, i) => (
+            <View
+              key={s.key}
+              style={[
+                styles.dot,
+                {
+                  backgroundColor:
+                    i === currentStep
+                      ? colors.primary
+                      : i < currentStep
+                        ? colors.success
+                        : colors.borderStrong,
+                  width: i === currentStep ? 22 : 8,
+                },
+              ]}
+            />
+          ))}
+        </View>
+        <TouchableOpacity onPress={finishOnboarding}>
+          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primary }]}>Skip setup</Text>
+        </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Icon */}
-        <View style={[styles.iconBox, { backgroundColor: step.iconColor + "22" }]}>
-          <Ionicons name={step.icon as any} size={40} color={step.iconColor} />
+        <View
+          style={[
+            styles.iconBox,
+            { backgroundColor: colors.primarySoft, borderColor: colors.border },
+          ]}
+        >
+          <Ionicons name={step.icon} size={32} color={colors.primary} />
         </View>
 
-        {/* Step label */}
-        <Text style={[styles.stepLabel, { color: colors.textMuted }]}>
-          STEP {currentStep + 1} OF {STEPS.length}
+        <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, marginBottom: 4 }]}>
+          Step {currentStep + 1} of {STEPS.length}
         </Text>
 
-        <Text style={[styles.title, { color: colors.text }]}>{step.title}</Text>
+        <Text style={[TYPOGRAPHY.heroTitle, { color: colors.text, marginBottom: SPACING.sm }]}>
+          {step.title}
+        </Text>
 
-        <Text style={[styles.description, { color: colors.textSecondary }]}>
+        <Text style={[TYPOGRAPHY.bodyRegular, { color: colors.textSecondary, marginBottom: SPACING.md }]}>
           {step.description}
         </Text>
 
-        {/* Note */}
-        <View style={[styles.noteBox, { backgroundColor: isDark ? "rgba(99,102,241,0.08)" : "#f5f3ff", borderColor: colors.border }]}>
-          <Ionicons name="information-circle-outline" size={14} color={colors.textMuted} />
-          <Text style={[styles.noteText, { color: colors.textMuted }]}>{step.note}</Text>
+        <View
+          style={[
+            styles.noteBox,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
+          <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, flex: 1 }]}>
+            {step.note}
+          </Text>
         </View>
 
-        {/* Previous step statuses */}
-        <View style={styles.statusList}>
-          {STEPS.slice(0, currentStep).map((s) => (
-            <View key={s.key} style={styles.statusRow}>
-              <Ionicons name={getStatusIcon(s.key) as any} size={16} color={getStatusColor(s.key)} />
-              <Text style={[styles.statusText, { color: colors.textSecondary }]}>{s.title}</Text>
-            </View>
-          ))}
-        </View>
+        {currentStep > 0 && (
+          <View style={styles.statusList}>
+            {STEPS.slice(0, currentStep).map((s) => (
+              <View key={s.key} style={styles.statusRow}>
+                <Ionicons name={getStatusIcon(s.key)} size={18} color={getStatusColor(s.key)} />
+                <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary }]}>{s.title}</Text>
+              </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
 
-      {/* Action buttons */}
-      <View style={[styles.footer, { borderTopColor: colors.border, backgroundColor: colors.card }]}>
-        <TouchableOpacity
-          style={[styles.primaryBtn, { backgroundColor: step.iconColor }]}
+      <View
+        style={[
+          styles.footer,
+          { borderTopColor: colors.border, backgroundColor: colors.card },
+        ]}
+      >
+        <PrimaryButton
+          label={loading ? "Please wait..." : step.buttonLabel}
           onPress={handleAction}
-          activeOpacity={0.8}
+          loading={loading}
           disabled={loading}
-        >
-          <Text style={styles.primaryBtnText}>
-            {loading ? "Please wait..." : step.buttonLabel}
-          </Text>
-        </TouchableOpacity>
+        />
 
-        {/* Always show Skip so user is never blocked */}
         <TouchableOpacity style={styles.skipBtn} onPress={goNext} activeOpacity={0.7}>
-          <Text style={[styles.skipText, { color: colors.textMuted }]}>
-            {step.optional ? "Skip for now" : "Skip this step"}
+          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.textSecondary }]}>
+            Not now
           </Text>
-        </TouchableOpacity>
-
-        {/* Skip All shortcut */}
-        <TouchableOpacity
-          style={[styles.skipAllBtn, { borderColor: colors.border }]}
-          onPress={finishOnboarding}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.skipAllText, { color: colors.textMuted }]}>Skip All & Open App</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -220,27 +227,65 @@ export const PermissionOnboardingScreen: React.FC<PermissionOnboardingScreenProp
 };
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  progressRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: SPACING.lg, paddingTop: SPACING.lg, paddingBottom: SPACING.sm },
-  dot: { height: 8, borderRadius: 4 },
-  content: { paddingHorizontal: SPACING.lg, paddingBottom: 200 },
-  iconBox: { width: 80, height: 80, borderRadius: RADIUS.xl, justifyContent: "center", alignItems: "center", marginBottom: SPACING.md },
-  stepLabel: { fontSize: 10, fontWeight: "800", letterSpacing: 0.6, marginBottom: 6 },
-  title: { fontSize: 22, fontWeight: "900", marginBottom: SPACING.sm },
-  description: { fontSize: 14, lineHeight: 22, marginBottom: SPACING.md },
-  noteBox: { flexDirection: "row", gap: 8, padding: SPACING.md, borderRadius: RADIUS.md, borderWidth: 1, marginBottom: SPACING.md },
-  noteText: { flex: 1, fontSize: 12, lineHeight: 17 },
-  statusList: { gap: SPACING.xs, marginTop: SPACING.sm },
-  statusRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  statusText: { fontSize: 13, fontWeight: "600" },
-  footer: { position: "absolute", bottom: 0, left: 0, right: 0, padding: SPACING.lg, borderTopWidth: StyleSheet.hairlineWidth, gap: SPACING.sm },
-  primaryBtn: { borderRadius: RADIUS.lg, paddingVertical: 14, alignItems: "center" },
-  primaryBtnText: { color: "#fff", fontSize: 14, fontWeight: "800" },
-  skipBtn: { alignItems: "center", paddingVertical: 8 },
-  skipText: { fontSize: 13 },
-  skipAllBtn: { alignItems: "center", paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
-  skipAllText: { fontSize: 12 },
-  finishBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: RADIUS.lg, paddingVertical: 14 },
-  finishBtnText: { color: "#fff", fontSize: 14, fontWeight: "800" },
+  root: {
+    flex: 1,
+  },
+  topRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+  },
+  progressRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  dot: {
+    height: 7,
+    borderRadius: 4,
+  },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.lg,
+  },
+  iconBox: {
+    width: 68,
+    height: 68,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: SPACING.md,
+  },
+  noteBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: SPACING.sm,
+    padding: SPACING.md,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginBottom: SPACING.md,
+  },
+  statusList: {
+    gap: SPACING.xs,
+    marginTop: SPACING.sm,
+  },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  footer: {
+    padding: SPACING.lg,
+    borderTopWidth: 1,
+    gap: SPACING.sm,
+  },
+  skipBtn: {
+    alignItems: "center",
+    paddingVertical: 8,
+  },
 });
-

@@ -67,7 +67,7 @@ const HOW_TO_SECTIONS = [
     summary: 'When someone claims to be police, CBI, or demands emergency money.',
     steps: [
       '1. Tap the bright red SOS button in the bottom navigation bar.',
-      '2. Read the prominent "🛑 STOP. DO NOT SEND MONEY" directive to stay calm.',
+      '2. Read the STOP verification steps carefully to avoid acting under pressure.',
       '3. Select what the caller claims (Digital arrest, Hospital emergency, Bank freeze).',
       '4. Follow the 4-step emergency verification checklist and tap the direct 1930 Helpline dialer.',
     ],
@@ -109,14 +109,14 @@ export const HowToUseScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => 
       </View>
 
       <View style={styles.header}>
-        <View style={[styles.iconBox, { backgroundColor: colors.primaryMuted, borderColor: colors.primary }]}>
-          <Ionicons name="book-outline" size={24} color={colors.primaryLight} />
+        <View style={[styles.iconBox, { backgroundColor: colors.primarySoft, borderColor: colors.border }]}>
+          <Ionicons name="book-outline" size={24} color={colors.primary} />
         </View>
         <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text, marginTop: SPACING.md }]}>
           How to Use Suraksha AI
         </Text>
         <Text style={[TYPOGRAPHY.bodyRegular, { color: colors.textSecondary, marginTop: SPACING.xs }]}>
-          Step-by-step guidance for non-technical users and families
+          Step-by-step instructions for checking messages and staying safe
         </Text>
       </View>
 
@@ -155,8 +155,8 @@ export const HowToUseScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => 
 
               {isExpanded && (
                 <View style={[styles.sectionBody, { borderTopColor: colors.border, backgroundColor: colors.surfaceMuted }]}>
-                  <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.primaryLight, marginBottom: SPACING.xs }]}>
-                    STEP-BY-STEP INSTRUCTIONS:
+                  <Text style={[TYPOGRAPHY.label, { color: colors.primary, marginBottom: SPACING.xs }]}>
+                    Steps
                   </Text>
                   {sec.steps.map((st, i) => (
                     <Text key={i} style={[TYPOGRAPHY.bodyRegular, { color: colors.text, marginBottom: 4 }]}>

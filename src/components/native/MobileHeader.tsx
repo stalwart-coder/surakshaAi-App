@@ -1,12 +1,13 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSecurity } from '../../store/securityStore';
-import { useAuth } from '../../store/authStore';
 import { useTheme } from '../../theme/ThemeContext';
 import { TYPOGRAPHY } from '../../theme/typography';
 import { RADIUS, SPACING } from '../../theme/tokens';
+import { isNotificationAccessGranted } from '../../services/native/notificationListenerModule';
+import { SurakshaLogo } from '../ui/SurakshaLogo';
 
 interface MobileHeaderProps {
   title?: string;
@@ -28,15 +29,33 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   onOpenSOS,
   onOpenAlerts,
   onOpenSettings,
-  onOpenHistory,
   onOpenLanguage,
 }) => {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
   const { alerts, protectionActive, language } = useSecurity();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
 
   const unreadAlerts = alerts.filter((a) => !a.isRead).length;
+  const [notifGranted, setNotifGranted] = useState<boolean>(Platform.OS !== 'android');
+
+  useEffect(() => {
+    let active = true;
+    isNotificationAccessGranted()
+      .then((granted) => {
+        if (active) setNotifGranted(Platform.OS === 'android' ? granted : true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [protectionActive]);
+
+  const trulyProtected = protectionActive && notifGranted;
+  const statusLabel = !notifGranted && Platform.OS === 'android'
+    ? 'Permission required'
+    : trulyProtected
+    ? 'Protection active'
+    : 'Protection paused';
 
   if (isSubView) {
     return (
@@ -46,37 +65,38 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
           {
             backgroundColor: colors.card,
             borderBottomColor: colors.border,
-            paddingTop: Math.max(insets.top, 8) + 4,
+            paddingTop: Math.max(insets.top, 8) + 6,
           },
         ]}
       >
         <TouchableOpacity
           onPress={onBack}
           activeOpacity={0.7}
-          style={[styles.backButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          style={[styles.iconButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          accessibilityLabel="Go back"
         >
           <Ionicons name="chevron-back" size={20} color={colors.text} />
         </TouchableOpacity>
 
         <View style={styles.subTitleContainer}>
-          <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text, fontWeight: '800' }]} numberOfLines={1}>
+          <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text }]} numberOfLines={1}>
             {title || 'Details'}
           </Text>
-          {subtitle && (
+          {subtitle ? (
             <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]} numberOfLines={1}>
               {subtitle}
             </Text>
-          )}
+          ) : null}
         </View>
 
         {onOpenSOS ? (
           <TouchableOpacity
             onPress={onOpenSOS}
             activeOpacity={0.75}
-            style={[styles.miniSosBtn, { backgroundColor: colors.danger }]}
+            style={[styles.helpBtn, { backgroundColor: colors.dangerSurface, borderColor: colors.dangerBorder }]}
           >
-            <Ionicons name="warning" size={14} color="#ffffff" />
-            <Text style={styles.miniSosText}>SOS</Text>
+            <Ionicons name="call-outline" size={14} color={colors.danger} />
+            <Text style={[TYPOGRAPHY.caption, { color: colors.danger, fontWeight: '600' }]}>Help</Text>
           </TouchableOpacity>
         ) : (
           <View style={styles.placeholderBtn} />
@@ -90,70 +110,43 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
       style={[
         styles.mainHeaderContainer,
         {
-          backgroundColor: colors.background,
+          backgroundColor: colors.card,
+          borderBottomColor: colors.border,
           paddingTop: Math.max(insets.top, 8) + 6,
         },
       ]}
     >
-      {/* Top Profile / Brand Row */}
       <View style={styles.topRow}>
-        <View style={styles.userSection}>
-          <TouchableOpacity
-            onPress={onOpenSettings}
-            activeOpacity={0.8}
-            style={[
-              styles.avatarCircle,
-              {
-                backgroundColor: colors.surface,
-                borderColor: protectionActive ? colors.primary : colors.warning,
-              },
-            ]}
-          >
-            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primaryLight, fontWeight: '900' }]}>
-              {user?.name ? user.name.charAt(0).toUpperCase() : 'S'}
+        <View style={styles.brandSection}>
+          <SurakshaLogo size={34} />
+          <View style={styles.brandTextBlock}>
+            <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text, fontWeight: '700', letterSpacing: 0.2 }]}>
+              SURAKSHA AI
             </Text>
-            <View
-              style={[
-                styles.avatarStatusDot,
-                { backgroundColor: protectionActive ? colors.primary : colors.warning },
-              ]}
-            />
-          </TouchableOpacity>
-
-          <View style={styles.nameBlock}>
-            <View style={styles.greetingRow}>
-              <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text, fontWeight: '800' }]}>
-                Suraksha AI
-              </Text>
+            <View style={styles.statusRow}>
               <View
                 style={[
-                  styles.shieldPill,
-                  { backgroundColor: colors.primaryMuted, borderColor: colors.primary },
+                  styles.statusDot,
+                  { backgroundColor: trulyProtected ? colors.success : colors.warning },
                 ]}
-              >
-                <View style={styles.pulseDot} />
-                <Text style={styles.shieldPillText}>
-                  {protectionActive ? 'SHIELD ACTIVE' : 'PAUSED'}
-                </Text>
-              </View>
+              />
+              <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>
+                {statusLabel}
+              </Text>
             </View>
-            <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
-              Digital Safety Companion
-            </Text>
           </View>
         </View>
 
-        {/* Action Icons */}
         <View style={styles.actionButtonsRow}>
           {onOpenLanguage && (
             <TouchableOpacity
               onPress={onOpenLanguage}
               activeOpacity={0.7}
-              style={[styles.headerIconBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              style={[styles.langBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
             >
-              <Ionicons name="globe-outline" size={16} color={colors.textSecondary} />
-              <Text style={[styles.langText, { color: colors.textSecondary }]}>
-                {language === 'hi' ? 'HI' : 'EN'}
+              <Ionicons name="language-outline" size={15} color={colors.textSecondary} />
+              <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, fontWeight: '600' }]}>
+                {language === 'hi' ? 'HI' : language === 'gu' ? 'GU' : 'EN'}
               </Text>
             </TouchableOpacity>
           )}
@@ -162,14 +155,26 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
             <TouchableOpacity
               onPress={onOpenAlerts}
               activeOpacity={0.7}
-              style={[styles.headerIconBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              style={[styles.iconButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              accessibilityLabel="Notifications"
             >
-              <Ionicons name="notifications-outline" size={17} color={colors.text} />
+              <Ionicons name="notifications-outline" size={18} color={colors.text} />
               {unreadAlerts > 0 && (
                 <View style={[styles.badgePill, { backgroundColor: colors.danger }]}>
-                  <Text style={styles.badgeText}>{unreadAlerts}</Text>
+                  <Text style={styles.badgeText}>{unreadAlerts > 9 ? '9+' : unreadAlerts}</Text>
                 </View>
               )}
+            </TouchableOpacity>
+          )}
+
+          {onOpenSettings && (
+            <TouchableOpacity
+              onPress={onOpenSettings}
+              activeOpacity={0.7}
+              style={[styles.iconButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              accessibilityLabel="Settings"
+            >
+              <Ionicons name="settings-outline" size={18} color={colors.text} />
             </TouchableOpacity>
           )}
         </View>
@@ -180,136 +185,94 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
 
 const styles = StyleSheet.create({
   mainHeaderContainer: {
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.xs,
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: SPACING.md,
+    borderBottomWidth: 1,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  userSection: {
+  brandSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: SPACING.sm,
     flex: 1,
   },
-  avatarCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: RADIUS.full,
-    borderWidth: 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
-  },
-  avatarStatusDot: {
-    position: 'absolute',
-    bottom: -1,
-    right: -1,
-    width: 10,
-    height: 10,
-    borderRadius: RADIUS.full,
-    borderWidth: 1.5,
-    borderColor: '#060a12',
-  },
-  nameBlock: {
+  brandTextBlock: {
     justifyContent: 'center',
   },
-  greetingRow: {
+  statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
+    marginTop: 1,
   },
-  shieldPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+  statusDot: {
+    width: 7,
+    height: 7,
     borderRadius: RADIUS.full,
-    borderWidth: 1,
-  },
-  pulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: RADIUS.full,
-    backgroundColor: '#10b981',
-  },
-  shieldPillText: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#10b981',
-    letterSpacing: 0.5,
   },
   actionButtonsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: SPACING.sm,
   },
-  headerIconBtn: {
+  langBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    height: 36,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+  },
+  iconButton: {
     width: 36,
     height: 36,
-    borderRadius: RADIUS.md,
+    borderRadius: RADIUS.sm,
     borderWidth: 1,
-    justifyContent: 'center',
     alignItems: 'center',
-    flexDirection: 'row',
+    justifyContent: 'center',
     position: 'relative',
-  },
-  langText: {
-    fontSize: 9,
-    fontWeight: '800',
-    marginLeft: 2,
   },
   badgePill: {
     position: 'absolute',
-    top: -3,
-    right: -3,
+    top: -4,
+    right: -4,
     minWidth: 16,
     height: 16,
-    borderRadius: 8,
-    justifyContent: 'center',
+    borderRadius: RADIUS.full,
     alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: 3,
   },
   badgeText: {
-    color: '#ffffff',
-    fontSize: 9,
-    fontWeight: '900',
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '700',
   },
   subHeaderContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: SPACING.md,
     borderBottomWidth: 1,
-  },
-  backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    gap: SPACING.md,
   },
   subTitleContainer: {
     flex: 1,
-    marginHorizontal: SPACING.sm,
   },
-  miniSosBtn: {
+  helpBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADIUS.full,
-  },
-  miniSosText: {
-    color: '#ffffff',
-    fontSize: 10,
-    fontWeight: '900',
+    height: 34,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
   },
   placeholderBtn: {
     width: 36,

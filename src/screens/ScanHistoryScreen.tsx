@@ -1,121 +1,185 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, ActivityIndicator } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  ActivityIndicator,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { fetchScanHistory, deleteScanRecord } from '../services/api/apiClient';
-import { RiskBadgeNative } from '../components/native/RiskBadgeNative';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
-import { RADIUS, SPACING } from '../theme/tokens';
+import { RADIUS, SPACING, TOUCH_TARGET } from '../theme/tokens';
+import { fetchScanHistory, deleteScanRecord } from '../services/api/apiClient';
 import { AnalysisResult } from '../types/security';
+import { RiskBadgeNative } from '../components/native/RiskBadgeNative';
+import { EmptyState } from '../components/ui';
+import { confirmAction, showAlert } from '../utils/alerts';
 
 interface ScanHistoryScreenProps {
   onSelectScan: (result: AnalysisResult) => void;
   onBack: () => void;
 }
 
-export const ScanHistoryScreen: React.FC<ScanHistoryScreenProps> = ({ onSelectScan, onBack }) => {
+export const ScanHistoryScreen: React.FC<ScanHistoryScreenProps> = ({ onSelectScan }) => {
   const { colors } = useTheme();
   const [scans, setScans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<string>('ALL');
+  const [filterRisk, setFilterRisk] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const loadHistory = async () => {
+  const fetchScans = async () => {
     setLoading(true);
+    setErrorMsg(null);
     try {
-      const records = await fetchScanHistory(
+      const res = await fetchScanHistory(
         filterType === 'ALL' ? undefined : filterType,
-        searchQuery || undefined
+        searchQuery || undefined,
+        filterRisk === 'ALL' ? undefined : filterRisk
       );
-      setScans(records);
-    } catch (e) {
-      console.warn('Could not load history', e);
+      setScans(res || []);
+    } catch (e: any) {
+      setErrorMsg(e?.message || 'Unable to load scan history.');
+      setScans([]);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadHistory();
-  }, [filterType, searchQuery]);
+    fetchScans();
+  }, [filterType, filterRisk]);
 
-  const handleDelete = async (scanId: string) => {
-    Alert.alert('Delete Scan', 'Remove this scan record from database history?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          await deleteScanRecord(scanId);
-          loadHistory();
-        },
-      },
-    ]);
+  const handleDelete = (id: string) => {
+    confirmAction('Delete scan record', 'Remove this item from your scan history?', async () => {
+      try {
+        await deleteScanRecord(id);
+        setScans((prev) => prev.filter((s) => s.id !== id));
+      } catch {
+        showAlert('Error', 'Could not delete scan record.');
+      }
+    });
   };
+
+  const types = [
+    { id: 'ALL', label: 'All' },
+    { id: 'TEXT', label: 'Messages' },
+    { id: 'LINK', label: 'Links' },
+    { id: 'SCREENSHOT', label: 'Screenshots' },
+    { id: 'CALL_GUARD', label: 'Audio' },
+    { id: 'QR', label: 'QR' },
+  ];
 
   return (
     <ScrollView
       contentContainerStyle={[styles.container, { backgroundColor: colors.background }]}
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.topNav}>
-        <TouchableOpacity onPress={onBack} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={18} color={colors.textSecondary} />
-          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.textSecondary, marginLeft: 4 }]}>Back</Text>
-        </TouchableOpacity>
-      </View>
-
       <View style={styles.header}>
-        <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Real Scan History</Text>
-        <Text style={[TYPOGRAPHY.bodyRegular, { color: colors.textSecondary, marginTop: 2 }]}>
-          Verified records retrieved from secure backend database
+        <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Scan History</Text>
+        <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginTop: 2 }]}>
+          Review your saved security checks.
         </Text>
       </View>
 
-      {/* Search Input */}
-      <View style={[styles.searchBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Ionicons name="search" size={16} color={colors.textMuted} style={{ marginRight: 6 }} />
+      <View style={[styles.searchBar, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+        <Ionicons name="search-outline" size={16} color={colors.textMuted} style={{ marginRight: 8 }} />
         <TextInput
           value={searchQuery}
           onChangeText={setSearchQuery}
-          placeholder="Search scans by keyword, category, or filename..."
+          onSubmitEditing={fetchScans}
+          placeholder="Search scan history..."
           placeholderTextColor={colors.inputPlaceholder}
           style={[styles.searchInput, { color: colors.inputText }]}
         />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity onPress={() => setSearchQuery('')}>
+            <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        )}
       </View>
 
-      {/* Filter Chips */}
-      <View style={styles.chipsRow}>
-        {['ALL', 'TEXT', 'LINK', 'SCREENSHOT', 'AUDIO'].map((t) => {
-          const isActive = filterType === t;
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
+        {types.map((item) => {
+          const isActive = filterType === item.id;
           return (
             <TouchableOpacity
-              key={t}
-              onPress={() => setFilterType(t)}
+              key={item.id}
+              onPress={() => setFilterType(item.id)}
               style={[
                 styles.chip,
                 {
                   backgroundColor: isActive ? colors.primary : colors.card,
-                  borderColor: isActive ? colors.primaryLight : colors.border,
+                  borderColor: isActive ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  TYPOGRAPHY.subTextMedium,
+                  { color: isActive ? '#FFFFFF' : colors.textSecondary },
+                ]}
+              >
+                {item.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
+        {[
+          { id: 'ALL', label: 'Any Risk' },
+          { id: 'CRITICAL', label: 'Critical' },
+          { id: 'HIGH', label: 'High' },
+          { id: 'MEDIUM', label: 'Medium' },
+          { id: 'LOW', label: 'Low' },
+          { id: 'SAFE', label: 'Safe' },
+        ].map((item) => {
+          const isActive = filterRisk === item.id;
+          return (
+            <TouchableOpacity
+              key={item.id}
+              onPress={() => setFilterRisk(item.id)}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: isActive ? colors.primaryAccent : colors.surface,
+                  borderColor: isActive ? colors.primaryAccent : colors.border,
                 },
               ]}
             >
               <Text
                 style={[
                   TYPOGRAPHY.caption,
-                  { color: isActive ? '#ffffff' : colors.textSecondary, fontWeight: isActive ? '800' : '500' },
+                  { color: isActive ? '#FFFFFF' : colors.textSecondary },
                 ]}
               >
-                {t}
+                {item.label}
               </Text>
             </TouchableOpacity>
           );
         })}
-      </View>
+      </ScrollView>
 
-      {/* Scans List */}
+      {errorMsg && (
+        <View style={{ padding: SPACING.md, alignItems: 'center' }}>
+          <Text style={[TYPOGRAPHY.subText, { color: colors.danger, marginBottom: 8 }]}>{errorMsg}</Text>
+          <TouchableOpacity
+            onPress={fetchScans}
+            style={[styles.chip, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+          >
+            <Text style={[TYPOGRAPHY.subTextMedium, { color: '#FFFFFF' }]}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {loading ? (
-        <ActivityIndicator size="small" color={colors.primaryLight} style={{ marginTop: 40 }} />
+        <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: 40 }} />
       ) : scans.length > 0 ? (
         <View style={{ gap: SPACING.sm, marginTop: SPACING.xs }}>
           {scans.map((item) => {
@@ -128,42 +192,41 @@ export const ScanHistoryScreen: React.FC<ScanHistoryScreenProps> = ({ onSelectSc
                 <View style={styles.scanTop}>
                   <View style={{ flex: 1 }}>
                     <View style={styles.typeRow}>
-                      <Text style={[TYPOGRAPHY.caption, { color: colors.primaryLight, fontWeight: '800' }]}>
-                        {item.type}
-                      </Text>
+                      <Text style={[TYPOGRAPHY.caption, { color: colors.primary }]}>{item.type}</Text>
                       <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>
-                        • {new Date(item.createdAt).toLocaleDateString()}
+                        · {new Date(item.createdAt).toLocaleDateString()}
                       </Text>
                     </View>
-                    <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: colors.text, marginTop: 2 }]} numberOfLines={1}>
-                      {item.analysis?.scamCategory || item.originalFileName || 'Direct Scan'}
+                    <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text, marginTop: 2 }]} numberOfLines={1}>
+                      {item.analysis?.scamCategory || item.originalFileName || 'Message check'}
                     </Text>
                   </View>
-                  <RiskBadgeNative level={risk} size="sm" />
+                  <RiskBadgeNative level={risk} compact />
                 </View>
 
                 {item.analysis?.explanation && (
-                  <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginVertical: SPACING.xs }]} numberOfLines={2}>
+                  <Text
+                    style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginVertical: SPACING.xs }]}
+                    numberOfLines={2}
+                  >
                     {item.analysis.explanation}
                   </Text>
                 )}
 
                 <View style={[styles.cardFooter, { borderTopColor: colors.border }]}>
                   <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>
-                    Status: {item.status}
+                    {item.status || 'Completed'}
                   </Text>
                   <View style={styles.actionBtns}>
-                    <TouchableOpacity onPress={() => handleDelete(item.id)}>
+                    <TouchableOpacity onPress={() => handleDelete(item.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                       <Ionicons name="trash-outline" size={16} color={colors.danger} />
                     </TouchableOpacity>
                     {item.analysis && (
                       <TouchableOpacity
                         onPress={() => onSelectScan(item.analysis)}
-                        style={[styles.viewBtn, { backgroundColor: colors.primaryMuted }]}
+                        style={[styles.viewBtn, { backgroundColor: colors.primarySoft }]}
                       >
-                        <Text style={[TYPOGRAPHY.caption, { color: colors.primaryLight, fontWeight: '800' }]}>
-                          View Report
-                        </Text>
+                        <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primary }]}>View result</Text>
                       </TouchableOpacity>
                     )}
                   </View>
@@ -173,12 +236,12 @@ export const ScanHistoryScreen: React.FC<ScanHistoryScreenProps> = ({ onSelectSc
           })}
         </View>
       ) : (
-        <View style={styles.emptyBox}>
-          <Ionicons name="documents-outline" size={38} color={colors.textMuted} />
-          <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text, marginTop: SPACING.sm }]}>No Scans Found</Text>
-          <Text style={[TYPOGRAPHY.subText, { color: colors.textMuted, marginTop: 2 }]}>
-            Scans saved with history permission will appear here.
-          </Text>
+        <View style={{ marginTop: SPACING.md }}>
+          <EmptyState
+            icon="documents-outline"
+            title="No scan history yet"
+            description="Saved checks from messages, links, images, and audio will appear here."
+          />
         </View>
       )}
     </ScrollView>
@@ -187,66 +250,60 @@ export const ScanHistoryScreen: React.FC<ScanHistoryScreenProps> = ({ onSelectSc
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.md,
+    paddingHorizontal: SPACING.md,
+    paddingTop: SPACING.sm,
     paddingBottom: 100,
   },
-  topNav: {
-    marginBottom: SPACING.xs,
-  },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
   header: {
-    marginBottom: SPACING.xs,
+    marginBottom: SPACING.sm,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
     borderWidth: 1,
-    marginVertical: SPACING.xs,
+    height: TOUCH_TARGET.inputHeight,
+    marginBottom: SPACING.sm,
   },
   searchInput: {
-    fontSize: 13,
     flex: 1,
+    fontSize: 14,
   },
   chipsRow: {
     flexDirection: 'row',
     gap: SPACING.xs,
-    marginVertical: SPACING.xs,
+    marginBottom: SPACING.md,
   },
   chip: {
     paddingHorizontal: SPACING.md,
-    paddingVertical: 4,
+    paddingVertical: 7,
     borderRadius: RADIUS.md,
     borderWidth: 1,
   },
   scanCard: {
     borderRadius: RADIUS.lg,
-    padding: SPACING.md,
     borderWidth: 1,
+    padding: SPACING.md,
   },
   scanTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    gap: SPACING.sm,
   },
   typeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   cardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: SPACING.xs,
     borderTopWidth: 1,
-    marginTop: 4,
+    marginTop: SPACING.sm,
+    paddingTop: SPACING.sm,
   },
   actionBtns: {
     flexDirection: 'row',
@@ -255,12 +312,7 @@ const styles = StyleSheet.create({
   },
   viewBtn: {
     paddingHorizontal: SPACING.sm,
-    paddingVertical: 3,
+    paddingVertical: 5,
     borderRadius: RADIUS.sm,
-  },
-  emptyBox: {
-    paddingVertical: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

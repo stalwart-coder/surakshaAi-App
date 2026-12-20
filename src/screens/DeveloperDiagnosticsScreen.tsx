@@ -20,6 +20,7 @@ import {
   clearNativeStoredThreats,
 } from '../services/native/notificationListenerModule';
 import { processThreatEvent } from '../services/alerts/threatAlertManager';
+import { getOfflineModelDiagnostics, OfflineModelStatus } from '../services/ai/offlineMLService';
 import { useSecurity } from '../store/securityStore';
 
 interface DeveloperDiagnosticsScreenProps {
@@ -33,12 +34,17 @@ export const DeveloperDiagnosticsScreen: React.FC<DeveloperDiagnosticsScreenProp
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [modelStatus, setModelStatus] = useState<OfflineModelStatus | null>(null);
   const [testing, setTesting] = useState(false);
 
   const fetchStatus = useCallback(async () => {
     try {
-      const diag = await getNativeDiagnostics();
+      const [diag, mStatus] = await Promise.all([
+        getNativeDiagnostics(),
+        getOfflineModelDiagnostics(),
+      ]);
       setDiagnostics(diag);
+      setModelStatus(mStatus);
 
       // Check ML API Health
       try {
@@ -125,8 +131,8 @@ export const DeveloperDiagnosticsScreen: React.FC<DeveloperDiagnosticsScreenProp
           <Text style={[styles.backBtnText, { color: colors.text }]}>Back</Text>
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Diagnostics</Text>
-          <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>Developer System Monitor</Text>
+          <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>System Diagnostics</Text>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Service & offline model health</Text>
         </View>
       </View>
 
@@ -167,7 +173,26 @@ export const DeveloperDiagnosticsScreen: React.FC<DeveloperDiagnosticsScreenProp
             </View>
 
             <View style={styles.statusRow}>
-              <Text style={[styles.statusLabel, { color: colors.text }]}>Suraksha ML Intelligence API:</Text>
+              <Text style={[styles.statusLabel, { color: colors.text }]}>On-Device Offline AI Model:</Text>
+              <View style={[styles.statusBadge, { backgroundColor: (modelStatus?.nativeOnnxReady || modelStatus?.portableModelReady) ? 'rgba(34,197,94,0.15)' : 'rgba(245,158,11,0.15)' }]}>
+                <Ionicons
+                  name={modelStatus?.nativeOnnxReady || modelStatus?.portableModelReady ? 'hardware-chip' : 'alert-circle'}
+                  size={14}
+                  color={modelStatus?.nativeOnnxReady || modelStatus?.portableModelReady ? '#22c55e' : '#f59e0b'}
+                />
+                <Text style={{ color: modelStatus?.nativeOnnxReady || modelStatus?.portableModelReady ? '#22c55e' : '#f59e0b', fontSize: 11, fontWeight: '800' }}>
+                  {modelStatus?.nativeOnnxReady ? 'ANDROID ONNX READY' : modelStatus?.portableModelReady ? 'JS PORTABLE ML READY' : 'HEURISTIC ONLY'}
+                </Text>
+              </View>
+            </View>
+            {modelStatus && (
+              <Text style={{ color: colors.textMuted, fontSize: 11, marginTop: 2, marginBottom: 6 }}>
+                {modelStatus.version} • {modelStatus.architecture} ({modelStatus.loadedFrom})
+              </Text>
+            )}
+
+            <View style={styles.statusRow}>
+              <Text style={[styles.statusLabel, { color: colors.text }]}>Cloud Backend (OCR / STT / Gemini):</Text>
               <View style={[styles.statusBadge, { backgroundColor: apiOnline ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)' }]}>
                 <Ionicons
                   name={apiOnline ? 'cloud-done' : 'cloud-offline'}

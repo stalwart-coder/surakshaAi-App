@@ -40,6 +40,7 @@ interface SecurityContextType {
   clearSOS: () => void;
   latestScanResult: AnalysisResult | null;
   setLatestScanResult: (result: AnalysisResult | null) => void;
+  clearLocalData: () => Promise<void>;
 }
 
 // AsyncStorage keys
@@ -226,17 +227,15 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
    */
   const addAlert = useCallback((alert: SecurityAlert) => {
     setAlerts((prev) => {
-      // Deduplication: don't add if same ID already present
+      // Deduplication: don't add or inflate counters if same ID already present
       if (prev.some((a) => a.id === alert.id)) return prev;
+      setDailyStats((statsPrev) => ({
+        ...statsPrev,
+        threatsBlocked: statsPrev.threatsBlocked + 1,
+      }));
       // Keep latest 50 alerts max
-      const updated = [alert, ...prev].slice(0, 50);
-      return updated;
+      return [alert, ...prev].slice(0, 50);
     });
-    // Also increment threat counter
-    setDailyStats((prev) => ({
-      ...prev,
-      threatsBlocked: prev.threatsBlocked + 1,
-    }));
   }, []);
 
   const dismissAlert = useCallback((id: string) => {
@@ -307,6 +306,20 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const triggerSOS = useCallback((scenario: string) => setCurrentSOSScenario(scenario), []);
   const clearSOS = useCallback(() => setCurrentSOSScenario(null), []);
 
+  const clearLocalData = useCallback(async () => {
+    setAlerts([]);
+    setDailyStats({ ...DEFAULT_DAILY_STATS, lastResetDate: getTodayString() });
+    setLatestScanResult(null);
+    try {
+      await AsyncStorage.multiRemove([
+        STORAGE_KEYS.ALERTS,
+        STORAGE_KEYS.DAILY_STATS,
+        'suraksha_evidence_vault_v1',
+        'suraksha_scan_history',
+      ]);
+    } catch {}
+  }, []);
+
   const t = TRANSLATIONS[preferences.language] || TRANSLATIONS.en;
 
   return (
@@ -340,6 +353,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         clearSOS,
         latestScanResult,
         setLatestScanResult,
+        clearLocalData,
       }}
     >
       {children}

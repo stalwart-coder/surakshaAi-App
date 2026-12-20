@@ -235,9 +235,9 @@ export const AutoProtectionScreen: React.FC<AutoProtectionScreenProps> = ({
           </TouchableOpacity>
         )}
         <View style={{ flex: 1 }}>
-          <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Automatic Protection</Text>
-          <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>
-            Real background detection via Android NotificationListenerService
+          <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Notification Access</Text>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
+            Background message checks via Android Notification Access
           </Text>
         </View>
         {onOpenDiagnostics && (
@@ -279,7 +279,7 @@ export const AutoProtectionScreen: React.FC<AutoProtectionScreenProps> = ({
       <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.sectionHeader}>
           <Ionicons name="chatbubbles" size={14} color={colors.textSecondary} style={{ marginRight: 5 }} />
-          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>MESSAGING APPS (WHATSAPP &amp; TELEGRAM)</Text>
+          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Messaging apps</Text>
         </View>
 
         <ToggleRow
@@ -318,7 +318,7 @@ export const AutoProtectionScreen: React.FC<AutoProtectionScreenProps> = ({
       <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.sectionHeader}>
           <Ionicons name="mail" size={14} color={colors.textSecondary} style={{ marginRight: 5 }} />
-          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>SMS PROTECTION</Text>
+          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>SMS screening</Text>
         </View>
         <ToggleRow
           icon="mail-unread"
@@ -345,7 +345,7 @@ export const AutoProtectionScreen: React.FC<AutoProtectionScreenProps> = ({
       <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.sectionHeader}>
           <Ionicons name="clipboard" size={14} color={colors.textSecondary} style={{ marginRight: 5 }} />
-          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>CLIPBOARD PROTECTION</Text>
+          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Clipboard checks</Text>
         </View>
         <ToggleRow
           icon="clipboard-outline"

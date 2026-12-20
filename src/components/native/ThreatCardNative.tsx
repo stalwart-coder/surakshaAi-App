@@ -2,11 +2,12 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SecurityAlert } from '../../types/security';
-import { RiskBadgeNative } from './RiskBadgeNative';
 import { useSecurity } from '../../store/securityStore';
 import { useTheme } from '../../theme/ThemeContext';
 import { TYPOGRAPHY } from '../../theme/typography';
 import { RADIUS, SPACING } from '../../theme/tokens';
+import { RiskBadgeNative } from './RiskBadgeNative';
+import { showAlert } from '../../utils/alerts';
 
 interface ThreatCardProps {
   alert: SecurityAlert;
@@ -17,83 +18,107 @@ export const ThreatCardNative: React.FC<ThreatCardProps> = ({ alert, onViewAnaly
   const { markAlertSaved, markAlertReported } = useSecurity();
   const { colors } = useTheme();
 
-  const getSourceIcon = () => {
+  const getSourceIcon = (): keyof typeof Ionicons.glyphMap => {
     switch (alert.sourceType) {
+      case 'TEXT':
+        return 'chatbox-ellipses-outline';
       case 'CALL_GUARD':
-        return <Ionicons name="call" size={14} color={colors.danger} />;
+        return 'call-outline';
       case 'LINK':
-        return <Ionicons name="link" size={14} color={colors.accentAmber} />;
+        return 'link-outline';
       case 'SCREENSHOT':
-        return <Ionicons name="image" size={14} color={colors.accentPurple} />;
+        return 'image-outline';
       default:
-        return <Ionicons name="chatbubble" size={14} color={colors.accentBlue} />;
+        return 'shield-outline';
     }
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <TouchableOpacity
+      activeOpacity={0.78}
+      onPress={() => onViewAnalysis && onViewAnalysis(alert)}
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.card,
+          borderColor: colors.border,
+        },
+      ]}
+    >
       <View style={styles.header}>
         <View style={styles.titleRow}>
-          <View style={[styles.sourceIconBox, { backgroundColor: colors.surface }]}>
-            {getSourceIcon()}
+          <View style={[styles.sourceIconBox, { backgroundColor: colors.surfaceMuted }]}>
+            <Ionicons name={getSourceIcon()} size={16} color={colors.primary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>{alert.category}</Text>
-            <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: colors.text, marginTop: 1 }]} numberOfLines={1}>
+            <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text }]} numberOfLines={1}>
               {alert.title}
+            </Text>
+            <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 1 }]}>
+              {alert.category} · {alert.timestamp}
             </Text>
           </View>
         </View>
-        <RiskBadgeNative level={alert.riskLevel} size="sm" />
+        <RiskBadgeNative level={alert.riskLevel} compact />
       </View>
 
-      <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginTop: SPACING.xs }]} numberOfLines={2}>
+      <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginTop: SPACING.sm }]} numberOfLines={2}>
         {alert.summary}
       </Text>
 
-      {/* Action Footer */}
       <View style={[styles.footer, { borderTopColor: colors.border }]}>
-        <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>{alert.timestamp}</Text>
-
         <View style={styles.actions}>
-          {!alert.evidenceSaved ? (
-            <TouchableOpacity
-              onPress={() => markAlertSaved(alert.id)}
-              style={styles.actionBtn}
+          <TouchableOpacity
+            style={styles.actionBtn}
+            onPress={() => {
+              markAlertSaved(alert.id);
+              showAlert('Saved', 'Added to Evidence Vault.');
+            }}
+          >
+            <Ionicons
+              name={alert.evidenceSaved ? 'bookmark' : 'bookmark-outline'}
+              size={15}
+              color={alert.evidenceSaved ? colors.primary : colors.textSecondary}
+            />
+            <Text
+              style={[
+                TYPOGRAPHY.caption,
+                { color: alert.evidenceSaved ? colors.primary : colors.textSecondary },
+              ]}
             >
-              <Ionicons name="bookmark-outline" size={13} color={colors.textSecondary} />
-              <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, fontWeight: '700' }]}>Save</Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.actionBtn}>
-              <Ionicons name="checkmark-circle" size={13} color={colors.success} />
-              <Text style={[TYPOGRAPHY.caption, { color: colors.success, fontWeight: '700' }]}>Saved</Text>
-            </View>
-          )}
+              {alert.evidenceSaved ? 'Saved' : 'Save'}
+            </Text>
+          </TouchableOpacity>
 
-          {!alert.isReported ? (
-            <TouchableOpacity
-              onPress={() => markAlertReported(alert.id)}
-              style={styles.actionBtn}
+          <TouchableOpacity
+            style={styles.actionBtn}
+            onPress={() => {
+              markAlertReported(alert.id);
+              showAlert('Reported', 'Thank you. This pattern has been flagged.');
+            }}
+          >
+            <Ionicons
+              name={alert.isReported ? 'flag' : 'flag-outline'}
+              size={15}
+              color={alert.isReported ? colors.warning : colors.textSecondary}
+            />
+            <Text
+              style={[
+                TYPOGRAPHY.caption,
+                { color: alert.isReported ? colors.warning : colors.textSecondary },
+              ]}
             >
-              <Ionicons name="flag-outline" size={13} color={colors.danger} />
-              <Text style={[TYPOGRAPHY.caption, { color: colors.danger, fontWeight: '700' }]}>Report</Text>
-            </TouchableOpacity>
-          ) : (
-            <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>Reported</Text>
-          )}
+              {alert.isReported ? 'Reported' : 'Report'}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-          {onViewAnalysis && (
-            <TouchableOpacity
-              onPress={() => onViewAnalysis(alert)}
-              style={[styles.detailBtn, { backgroundColor: colors.primaryMuted }]}
-            >
-              <Text style={[TYPOGRAPHY.caption, { color: colors.primaryLight, fontWeight: '800' }]}>Details</Text>
-            </TouchableOpacity>
-          )}
+        <View style={styles.detailLink}>
+          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primary }]}>View details</Text>
+          <Ionicons name="chevron-forward" size={14} color={colors.primary} />
         </View>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 };
 
@@ -108,16 +133,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    gap: SPACING.sm,
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    paddingRight: SPACING.xs,
   },
   sourceIconBox: {
-    width: 28,
-    height: 28,
+    width: 34,
+    height: 34,
     borderRadius: RADIUS.md,
     justifyContent: 'center',
     alignItems: 'center',
@@ -127,23 +152,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: SPACING.sm,
-    paddingTop: SPACING.xs,
+    marginTop: SPACING.md,
+    paddingTop: SPACING.sm,
     borderTopWidth: 1,
   },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.sm,
+    gap: SPACING.md,
   },
   actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 5,
+    paddingVertical: 2,
   },
-  detailBtn: {
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 3,
-    borderRadius: RADIUS.sm,
+  detailLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
 });

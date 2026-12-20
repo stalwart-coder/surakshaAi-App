@@ -1,3 +1,5 @@
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
 require('dotenv').config();
 
 const express = require('express');
@@ -5,7 +7,6 @@ const cors = require('cors');
 const multer = require('multer');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
-const path = require('path');
 const fs = require('fs');
 
 const db = require('./db/database');
@@ -15,14 +16,27 @@ const { analyzeUrl } = require('./services/linkAnalysisService');
 const { analyzeScreenshotImage } = require('./services/imageAnalysisService');
 const { analyzeAudioRecording } = require('./services/audioAnalysisService');
 const { processAssistantQuery } = require('./services/assistantService');
+const { runUnifiedScan } = require('./services/unifiedDetectionService');
 const jobQueue = require('./services/jobQueue');
 
 const app = express();
 const PORT = process.env.PORT || 4000;
-const JWT_SECRET = process.env.JWT_SECRET || 'suraksha_secret_jwt_key_2026';
+const JWT_SECRET =
+  process.env.JWT_SECRET ||
+  (process.env.NODE_ENV === 'production'
+    ? (() => { throw new Error('JWT_SECRET environment variable must be set in production.'); })()
+    : 'suraksha_dev_only_secret_' + crypto.createHash('sha256').update(__dirname).digest('hex').slice(0, 16));
 
-// Middlewares
-app.use(cors({ origin: '*' }));
+// Middlewares — restrict CORS via CORS_ORIGINS env var in production
+const allowedOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+app.use(
+  cors({
+    origin: allowedOrigins.length > 0 ? allowedOrigins : process.env.NODE_ENV === 'production' ? false : '*',
+  })
+);
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
@@ -34,8 +48,21 @@ const upload = multer({
 
 // Rate limiting map
 const rateLimitMap = new Map();
+const authRateLimitMap = new Map();
 const RATE_WINDOW = 60 * 1000;
 const MAX_REQUESTS = 120;
+const MAX_AUTH_REQUESTS = 25;
+
+// Periodically prune expired rate limit entries to prevent unbounded memory growth
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateLimitMap.entries()) {
+    if (now > v.resetAt) rateLimitMap.delete(k);
+  }
+  for (const [k, v] of authRateLimitMap.entries()) {
+    if (now > v.resetAt) authRateLimitMap.delete(k);
+  }
+}, 5 * 60 * 1000).unref();
 
 app.use((req, res, next) => {
   const ip = req.ip || '127.0.0.1';
@@ -57,22 +84,79 @@ app.use((req, res, next) => {
   next();
 });
 
-// JWT Authentication Middleware
+function authRateLimit(req, res, next) {
+  const ip = req.ip || '127.0.0.1';
+  const now = Date.now();
+  const client = authRateLimitMap.get(ip) || { count: 0, resetAt: now + RATE_WINDOW };
+  if (now > client.resetAt) {
+    client.count = 1;
+    client.resetAt = now + RATE_WINDOW;
+  } else {
+    client.count++;
+  }
+  authRateLimitMap.set(ip, client);
+  if (client.count > MAX_AUTH_REQUESTS) {
+    return res.status(429).json({ error: 'Too many authentication attempts. Please wait 60 seconds.' });
+  }
+  next();
+}
+
+// Password hashing (scrypt with random 16-byte salt)
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPassword(password, storedHash) {
+  if (!storedHash || !password) return false;
+  if (storedHash.startsWith('scrypt:')) {
+    const [, salt, hex] = storedHash.split(':');
+    if (!salt || !hex) return false;
+    const derived = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(hex, 'hex');
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  }
+  // Backward-compatible check for legacy SHA-256 hashes
+  const legacyHash = crypto.createHash('sha256').update(password).digest('hex');
+  return crypto.timingSafeEqual(Buffer.from(legacyHash), Buffer.from(storedHash));
+}
+
+// Strict JWT Authentication Middleware (for protected user resources)
+function requireAuth(req, res, next) {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
+
+  if (!token) {
+    return res.status(401).json({ error: 'Authentication required. Please sign in.' });
+  }
+
+  jwt.verify(token, JWT_SECRET, (err, decoded) => {
+    if (err || !decoded || !decoded.id) {
+      return res.status(401).json({ error: 'Invalid or expired session token. Please sign in again.' });
+    }
+    if (decoded.isGuest) {
+      return res.status(403).json({ error: 'Guest sessions cannot access private user data. Please sign in.' });
+    }
+    req.user = decoded;
+    next();
+  });
+}
+
+// Optional Auth Middleware (for scanning / assistant / background listener)
 function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
 
   if (!token) {
-    // Fallback: Check for guest or header-based user ID in local development
     const guestId = req.headers['x-user-id'] || 'guest_user';
     req.user = { id: guestId, name: 'Protected User', isGuest: true };
     return next();
   }
 
   jwt.verify(token, JWT_SECRET, (err, decoded) => {
-    if (err) {
-      req.user = { id: req.headers['x-user-id'] || 'guest_user', name: 'Protected User', isGuest: true };
-      return next();
+    if (err || !decoded || !decoded.id) {
+      return res.status(401).json({ error: 'Invalid or expired session token.' });
     }
     req.user = decoded;
     next();
@@ -98,102 +182,140 @@ app.get('/api/health', (req, res) => {
 // 1. AUTHENTICATION ROUTES
 // ==========================================
 
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', authRateLimit, (req, res) => {
   try {
     const { name, email, password } = req.body;
-    if (!name || !email || !password) {
+    if (!name || !name.trim() || !email || !password) {
       return res.status(400).json({ error: 'Name, email, and password are required.' });
     }
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please provide a valid email address.' });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
+    }
 
-    const existing = db.findUserByEmail(email);
+    const existing = db.findUserByEmail(cleanEmail);
     if (existing) {
       return res.status(409).json({ error: 'An account with this email already exists.' });
     }
 
-    const passwordHash = crypto.createHash('sha256').update(password).digest('hex');
-    const user = db.createUser({ name, email, passwordHash, authMethod: 'EMAIL' });
+    const passwordHash = hashPassword(password);
+    const user = db.createUser({ name: name.trim(), email: cleanEmail, passwordHash, authMethod: 'EMAIL' });
+    const safeUser = db.sanitizeUser(user);
 
     const token = jwt.sign({ id: user.id, email: user.email, name: user.name }, JWT_SECRET, { expiresIn: '30d' });
 
-    db.logAudit({ userId: user.id, action: 'REGISTER', resourceType: 'USER', resourceId: user.id });
+    db.logAudit({ userId: user.id, action: 'REGISTER', resourceType: 'USER', resourceId: user.id, ip: req.ip });
 
-    res.status(201).json({ success: true, user, token });
+    res.status(201).json({ success: true, user: safeUser, token });
   } catch (e) {
     res.status(500).json({ error: 'Registration failed due to an internal error.' });
   }
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', authRateLimit, (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password are required.' });
     }
 
-    let user = db.findUserByEmail(email);
-    if (!user) {
-      // Auto-register demo account for frictionless test flow
-      const passwordHash = crypto.createHash('sha256').update(password).digest('hex');
-      user = db.createUser({ name: email.split('@')[0], email, passwordHash, authMethod: 'EMAIL' });
+    const cleanEmail = email.trim().toLowerCase();
+    const user = db.findUserByEmail(cleanEmail);
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
+    // Migrate legacy SHA-256 password hash to salted scrypt on successful login
+    if (user.passwordHash && !user.passwordHash.startsWith('scrypt:')) {
+      db.updateUser(user.id, { passwordHash: hashPassword(password) });
+    }
+
+    const safeUser = db.sanitizeUser(user);
     const token = jwt.sign({ id: user.id, email: user.email, name: user.name }, JWT_SECRET, { expiresIn: '30d' });
 
-    db.logAudit({ userId: user.id, action: 'LOGIN', resourceType: 'USER', resourceId: user.id });
+    db.logAudit({ userId: user.id, action: 'LOGIN', resourceType: 'USER', resourceId: user.id, ip: req.ip });
 
-    res.json({ success: true, user, token });
+    res.json({ success: true, user: safeUser, token });
   } catch (e) {
     res.status(500).json({ error: 'Authentication failed.' });
   }
 });
 
-app.post('/api/auth/otp/send', (req, res) => {
+app.post('/api/auth/otp/send', authRateLimit, (req, res) => {
   const { phone } = req.body;
-  if (!phone || phone.length < 10) {
+  const digits = (phone || '').replace(/\D/g, '');
+  const core10 = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits.length === 11 && digits.startsWith('0') ? digits.slice(1) : digits;
+  if (core10.length !== 10 || !/^[6-9]/.test(core10)) {
     return res.status(400).json({ error: 'Valid 10-digit Indian phone number is required.' });
   }
 
-  res.json({
+  // Generate 6-digit OTP and store SHA-256 hash with 5-minute TTL
+  const code = String(crypto.randomInt(100000, 999999));
+  const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+  db.saveOtp(core10, codeHash, Date.now() + 5 * 60 * 1000);
+
+  const smsConfigured = Boolean(process.env.SMS_GATEWAY_KEY);
+  const payload = {
     success: true,
-    message: '6-digit OTP dispatched to mobile number via SMS.',
-    formattedPhone: `+91 ${phone.slice(-10, -5)} ${phone.slice(-5)}`,
-  });
+    smsDelivered: smsConfigured,
+    message: smsConfigured
+      ? '6-digit OTP dispatched to mobile number via SMS.'
+      : 'OTP generated (SMS gateway not configured in this environment).',
+    formattedPhone: `+91 ${core10.slice(0, 5)} ${core10.slice(5)}`,
+  };
+  if (!smsConfigured && process.env.NODE_ENV !== 'production') {
+    payload.devOtp = code;
+  }
+  res.json(payload);
 });
 
-app.post('/api/auth/otp/verify', (req, res) => {
+app.post('/api/auth/otp/verify', authRateLimit, (req, res) => {
   const { phone, otp } = req.body;
-  if (!phone || !otp) {
-    return res.status(400).json({ error: 'Phone number and OTP are required.' });
+  if (!phone || !otp || !/^\d{6}$/.test(String(otp).trim())) {
+    return res.status(400).json({ error: 'Phone number and 6-digit OTP are required.' });
   }
 
-  let user = db.findUserByPhone(phone);
+  const digits = (phone || '').replace(/\D/g, '');
+  const core10 = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits.length === 11 && digits.startsWith('0') ? digits.slice(1) : digits;
+  const codeHash = crypto.createHash('sha256').update(String(otp).trim()).digest('hex');
+  const check = db.verifyOtp(core10, codeHash);
+  if (!check.valid) {
+    return res.status(401).json({ error: check.reason });
+  }
+
+  let user = db.findUserByPhone(core10);
   if (!user) {
     user = db.createUser({
-      name: `User ${phone.slice(-4)}`,
-      phone,
+      name: `User ${core10.slice(-4)}`,
+      phone: core10,
       authMethod: 'PHONE',
     });
   }
 
+  const safeUser = db.sanitizeUser(user);
   const token = jwt.sign({ id: user.id, phone: user.phone, name: user.name }, JWT_SECRET, { expiresIn: '30d' });
+  db.logAudit({ userId: user.id, action: 'OTP_LOGIN', resourceType: 'USER', resourceId: user.id, ip: req.ip });
 
-  res.json({ success: true, user, token });
+  res.json({ success: true, user: safeUser, token });
 });
 
-app.get('/api/auth/me', authenticateToken, (req, res) => {
+app.get('/api/auth/me', requireAuth, (req, res) => {
   const user = db.findUserById(req.user.id);
   if (!user) {
-    return res.json({ user: req.user });
+    return res.status(404).json({ error: 'User account not found.' });
   }
-  res.json({ user });
+  res.json({ user: db.sanitizeUser(user) });
 });
 
 // ==========================================
 // 2. REAL SCANNING API (TEXT, LINK, IMAGE, AUDIO)
 // ==========================================
 
-// TEXT SCAN
-app.post('/api/scan/text', authenticateToken, (req, res) => {
+// TEXT SCAN (async because analyzeTextMessage supports remote MuRIL + heuristic fallback)
+app.post('/api/scan/text', authenticateToken, async (req, res) => {
   try {
     const { text, privacyPreference = 'SAVE_HISTORY' } = req.body;
     if (!text || !text.trim()) {
@@ -203,7 +325,7 @@ app.post('/api/scan/text', authenticateToken, (req, res) => {
     const userId = req.user.id;
     const scan = db.createScan({ userId, type: 'TEXT', privacyPreference });
 
-    const nlpResult = analyzeTextMessage(text);
+    const nlpResult = await runUnifiedScan({ type: 'TEXT', payload: { text }, db });
 
     const savedResult = db.saveAnalysisResult({
       scanId: scan.id,
@@ -227,8 +349,8 @@ app.post('/api/scan/text', authenticateToken, (req, res) => {
   }
 });
 
-// LINK SCAN
-app.post('/api/scan/link', authenticateToken, (req, res) => {
+// LINK SCAN (async: supports safe redirect analysis + optional threat intelligence)
+app.post('/api/scan/link', authenticateToken, async (req, res) => {
   try {
     const { url: inputUrl, privacyPreference = 'SAVE_HISTORY' } = req.body;
     if (!inputUrl || !inputUrl.trim()) {
@@ -238,7 +360,7 @@ app.post('/api/scan/link', authenticateToken, (req, res) => {
     const userId = req.user.id;
     const scan = db.createScan({ userId, type: 'LINK', privacyPreference, originalFileName: inputUrl });
 
-    const linkResult = analyzeUrl(inputUrl);
+    const linkResult = await runUnifiedScan({ type: 'LINK', payload: { url: inputUrl }, db });
 
     const savedResult = db.saveAnalysisResult({
       scanId: scan.id,
@@ -259,6 +381,45 @@ app.post('/api/scan/link', authenticateToken, (req, res) => {
   } catch (e) {
     console.error('Scan link error', e);
     res.status(500).json({ error: 'Failed to inspect URL.' });
+  }
+});
+
+// QR CODE SCAN (routes URLs to Link Inspector, UPI to community reports, text to NLP)
+app.post('/api/scan/qr', authenticateToken, async (req, res) => {
+  try {
+    const { rawData, privacyPreference = 'SAVE_HISTORY' } = req.body;
+    if (!rawData || !String(rawData).trim()) {
+      return res.status(400).json({ error: 'Decoded QR code content is required.' });
+    }
+
+    const userId = req.user.id;
+    const scan = db.createScan({
+      userId,
+      type: 'QR',
+      privacyPreference,
+      originalFileName: String(rawData).slice(0, 80),
+    });
+
+    const qrResult = await runUnifiedScan({ type: 'QR', payload: { rawData: String(rawData).trim() }, db });
+
+    const savedResult = db.saveAnalysisResult({
+      scanId: scan.id,
+      userId,
+      inputContent: String(rawData).trim(),
+      ...qrResult,
+    });
+
+    db.updateScanStatus(scan.id, 'COMPLETE');
+    db.logAudit({ userId, action: 'SCAN_QR', resourceType: 'SCAN', resourceId: scan.id });
+
+    res.json({
+      success: true,
+      scanId: scan.id,
+      result: savedResult,
+    });
+  } catch (e) {
+    console.error('Scan QR error', e);
+    res.status(e.statusCode || 500).json({ error: e.message || 'Failed to analyze QR code.' });
   }
 });
 
@@ -285,7 +446,16 @@ app.post('/api/scan/image', authenticateToken, upload.single('image'), async (re
       storageReference: tempStorage.storageReference,
     });
 
-    const ocrResult = await analyzeScreenshotImage(file.buffer, file.originalname, file.mimetype, userEditedText);
+    const ocrResult = await runUnifiedScan({
+      type: 'SCREENSHOT',
+      payload: {
+        buffer: file.buffer,
+        originalname: file.originalname,
+        mimetype: file.mimetype,
+        userEditedText,
+      },
+      db,
+    });
 
     const savedResult = db.saveAnalysisResult({
       scanId: scan.id,
@@ -297,7 +467,7 @@ app.post('/api/scan/image', authenticateToken, upload.single('image'), async (re
 
     db.updateScanStatus(scan.id, 'COMPLETE');
 
-    if (privacyPreference === 'DELETE_AFTER_PROCESS') {
+    if (privacyPreference === 'DELETE_AFTER_PROCESS' || privacyPreference === 'NO_HISTORY') {
       storageEngine.deleteFile(tempStorage.storageReference);
     }
 
@@ -363,7 +533,16 @@ app.post('/api/scan/audio', authenticateToken, upload.single('audio'), async (re
         jobQueue.updateJob(scan.id, { status: 'GENERATING_TRANSCRIPT', progress: 50, currentStep: 'Running Multilingual Speech-to-Text transcriber...' });
         await new Promise((r) => setTimeout(r, 600));
 
-        const analysis = await analyzeAudioRecording(file.buffer, file.originalname, file.mimetype, userEditedTranscript);
+        const analysis = await runUnifiedScan({
+          type: 'AUDIO',
+          payload: {
+            buffer: file.buffer,
+            originalname: file.originalname,
+            mimetype: file.mimetype,
+            userEditedTranscript,
+          },
+          db,
+        });
 
         jobQueue.updateJob(scan.id, { status: 'DETECTING_SCAM_PATTERNS', progress: 80, currentStep: 'Running SurakshaNLP extortion & intimidation checks...' });
         await new Promise((r) => setTimeout(r, 300));
@@ -392,13 +571,14 @@ app.post('/api/scan/audio', authenticateToken, upload.single('audio'), async (re
         db.updateScanStatus(scan.id, 'COMPLETE');
         jobQueue.updateJob(scan.id, { status: 'COMPLETE', progress: 100, currentStep: 'Analysis complete', result: savedResult });
 
-        if (privacyPreference === 'DELETE_AFTER_PROCESS') {
+        if (privacyPreference === 'DELETE_AFTER_PROCESS' || privacyPreference === 'NO_HISTORY') {
           storageEngine.deleteFile(tempStorage.storageReference);
         } else if (privacyPreference === 'SAVE_VAULT') {
           storageEngine.promoteToEvidenceVault(tempStorage.storageReference);
         }
       } catch (err) {
         console.error('Audio processing worker error', err);
+        storageEngine.deleteFile(tempStorage.storageReference);
         db.updateScanStatus(scan.id, 'FAILED');
         // Pass user-friendly error message if available
         const userMessage = err.userMessage || err.message || 'Audio processing failed.';
@@ -450,7 +630,7 @@ app.get('/api/scan/:id/status', authenticateToken, (req, res) => {
 });
 
 // GET SCAN BY ID
-app.get('/api/scan/:id', authenticateToken, (req, res) => {
+app.get('/api/scan/:id', requireAuth, (req, res) => {
   const scan = db.getScanById(req.params.id, req.user.id);
   if (!scan) {
     return res.status(404).json({ error: 'Scan record not found or access denied.' });
@@ -459,14 +639,14 @@ app.get('/api/scan/:id', authenticateToken, (req, res) => {
 });
 
 // GET REAL USER SCAN HISTORY
-app.get('/api/scans', authenticateToken, (req, res) => {
+app.get('/api/scans', requireAuth, (req, res) => {
   const { type, search, riskLevel } = req.query;
   const scans = db.getUserScans(req.user.id, { type, search, riskLevel });
   res.json({ success: true, count: scans.length, scans });
 });
 
 // DELETE SCAN
-app.delete('/api/scan/:id', authenticateToken, (req, res) => {
+app.delete('/api/scan/:id', requireAuth, (req, res) => {
   const scanId = req.params.id;
   const scan = db.getScanById(scanId, req.user.id);
   if (!scan) {
@@ -484,15 +664,15 @@ app.delete('/api/scan/:id', authenticateToken, (req, res) => {
 });
 
 // ==========================================
-// 3. EVIDENCE VAULT ROUTES
+// 3. EVIDENCE VAULT ROUTES (Protected)
 // ==========================================
 
-app.get('/api/evidence', authenticateToken, (req, res) => {
+app.get('/api/evidence', requireAuth, (req, res) => {
   const items = db.getUserEvidence(req.user.id);
   res.json({ success: true, count: items.length, evidence: items });
 });
 
-app.post('/api/evidence', authenticateToken, (req, res) => {
+app.post('/api/evidence', requireAuth, (req, res) => {
   try {
     const { title, scamCategory, type, content, storageReference, riskLevel, notes, tags } = req.body;
     if (!title || !scamCategory || !type) {
@@ -501,25 +681,25 @@ app.post('/api/evidence', authenticateToken, (req, res) => {
 
     const item = db.createEvidence({
       userId: req.user.id,
-      title,
-      scamCategory,
-      type,
-      content,
+      title: String(title).trim(),
+      scamCategory: String(scamCategory).trim(),
+      type: String(type).trim(),
+      content: content ? String(content) : '',
       storageReference,
       riskLevel: riskLevel || 'HIGH',
-      notes: notes || '',
-      tags: tags || [scamCategory],
+      notes: notes ? String(notes) : '',
+      tags: Array.isArray(tags) ? tags : [scamCategory],
     });
 
     db.logAudit({ userId: req.user.id, action: 'CREATE_EVIDENCE', resourceType: 'EVIDENCE', resourceId: item.id });
 
-    res.status(201).json({ success: true, evidence: item });
+    res.status(item.isDuplicate ? 200 : 201).json({ success: true, evidence: item, isDuplicate: !!item.isDuplicate });
   } catch (e) {
     res.status(500).json({ error: 'Failed to save evidence.' });
   }
 });
 
-app.delete('/api/evidence/:id', authenticateToken, (req, res) => {
+app.delete('/api/evidence/:id', requireAuth, (req, res) => {
   const id = req.params.id;
   const item = db.getEvidenceById(id, req.user.id);
   if (!item) {
@@ -536,7 +716,7 @@ app.delete('/api/evidence/:id', authenticateToken, (req, res) => {
   res.json({ success: true, message: 'Evidence item deleted.' });
 });
 
-app.get('/api/evidence/:id/download', authenticateToken, (req, res) => {
+app.get('/api/evidence/:id/download', requireAuth, (req, res) => {
   const item = db.getEvidenceById(req.params.id, req.user.id);
   if (!item) {
     return res.status(404).json({ error: 'Evidence item not found.' });
@@ -549,6 +729,19 @@ app.get('/api/evidence/:id/download', authenticateToken, (req, res) => {
     sha256Fingerprint: item.sha256Fingerprint,
     downloadUrl: signedUrl,
   });
+});
+
+app.get('/api/storage/file/:ref', (req, res) => {
+  const ref = req.params.ref;
+  const token = req.query.token;
+  if (!token || !storageEngine.verifySignedToken(ref, String(token))) {
+    return res.status(403).json({ error: 'Invalid or expired download token.' });
+  }
+  const filePath = storageEngine.getFilePath(ref);
+  if (!filePath) {
+    return res.status(404).json({ error: 'File not found in vault.' });
+  }
+  res.sendFile(filePath);
 });
 
 // ==========================================
@@ -586,10 +779,14 @@ app.post('/api/assistant/chat', authenticateToken, async (req, res) => {
 
     res.json({
       success: true,
+      assistantName: aiResponse.assistantName || 'SURAKSHA AI Assistant',
       reply: aiResponse.reply,
       isUrgent: aiResponse.isUrgent,
       recommendedHelpline: aiResponse.recommendedHelpline,
       actionSteps: aiResponse.actionSteps,
+      retrievedTopics: aiResponse.retrievedTopics || [],
+      usedFallback: !!aiResponse.usedFallback,
+      source: aiResponse.source || (aiResponse.usedFallback ? 'suraksha_assistant_kb' : 'suraksha_assistant_llm'),
       timestamp: aiResponse.timestamp,
     });
   } catch (e) {
@@ -597,23 +794,99 @@ app.post('/api/assistant/chat', authenticateToken, async (req, res) => {
   }
 });
 
-app.get('/api/assistant/history', authenticateToken, (req, res) => {
+app.get('/api/assistant/history', requireAuth, (req, res) => {
   const sessionId = req.query.sessionId || 'default';
   const history = db.getUserChatHistory(req.user.id, sessionId);
   res.json({ success: true, history });
 });
 
-app.delete('/api/assistant/history', authenticateToken, (req, res) => {
+app.delete('/api/assistant/history', requireAuth, (req, res) => {
   const sessionId = req.query.sessionId || 'default';
   db.clearUserChatHistory(req.user.id, sessionId);
   res.json({ success: true, message: 'Chat history deleted.' });
 });
 
 // ==========================================
+// 4B. FAMILY CIRCLE PROTECTION ROUTES (Protected)
+// ==========================================
+
+app.get('/api/family', requireAuth, (req, res) => {
+  const members = db.getFamilyMembers(req.user.id);
+  const alerts = db.getFamilyAlerts(req.user.id);
+  res.json({ success: true, members, alerts });
+});
+
+app.post('/api/family', requireAuth, (req, res) => {
+  const { name, relation = 'Family', phone, sharingLevel = 'ALERT_ONLY' } = req.body;
+  if (!name || !name.trim() || !phone || !phone.trim()) {
+    return res.status(400).json({ error: 'Member name and phone number are required.' });
+  }
+  const digits = phone.replace(/\D/g, '');
+  const core10 = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits.length === 11 && digits.startsWith('0') ? digits.slice(1) : digits;
+  if (core10.length !== 10 || !/^[6-9]/.test(core10)) {
+    return res.status(400).json({ error: 'Please enter a valid 10-digit Indian mobile number.' });
+  }
+  const formattedPhone = `+91 ${core10.slice(0, 5)} ${core10.slice(5)}`;
+  const validLevels = ['ALERT_ONLY', 'CATEGORY_ONLY', 'FULL_ANALYSIS'];
+  const safeLevel = validLevels.includes(sharingLevel) ? sharingLevel : 'ALERT_ONLY';
+
+  const result = db.addFamilyMember({
+    userId: req.user.id,
+    name: name.trim(),
+    relation: String(relation).trim(),
+    phone: formattedPhone,
+    sharingLevel: safeLevel,
+  });
+
+  if (result.duplicate) {
+    return res.status(409).json({ error: 'This family member phone number is already in your circle.' });
+  }
+
+  db.logAudit({ userId: req.user.id, action: 'ADD_FAMILY_MEMBER', resourceType: 'FAMILY', resourceId: result.member.id });
+  res.status(201).json({ success: true, member: result.member });
+});
+
+app.patch('/api/family/:id', requireAuth, (req, res) => {
+  const updates = {};
+  if (typeof req.body.protectionEnabled === 'boolean') updates.protectionEnabled = req.body.protectionEnabled;
+  if (['ALERT_ONLY', 'CATEGORY_ONLY', 'FULL_ANALYSIS'].includes(req.body.sharingLevel)) {
+    updates.sharingLevel = req.body.sharingLevel;
+  }
+  const updated = db.updateFamilyMember(req.params.id, req.user.id, updates);
+  if (!updated) {
+    return res.status(404).json({ error: 'Family member not found.' });
+  }
+  res.json({ success: true, member: updated });
+});
+
+app.delete('/api/family/:id', requireAuth, (req, res) => {
+  const removed = db.removeFamilyMember(req.params.id, req.user.id);
+  if (!removed) {
+    return res.status(404).json({ error: 'Family member not found.' });
+  }
+  db.logAudit({ userId: req.user.id, action: 'REMOVE_FAMILY_MEMBER', resourceType: 'FAMILY', resourceId: req.params.id });
+  res.json({ success: true, message: 'Family member removed.' });
+});
+
+app.post('/api/family/notify', requireAuth, (req, res) => {
+  const { scamCategory, riskLevel, summary = '' } = req.body;
+  if (!scamCategory || !riskLevel) {
+    return res.status(400).json({ error: 'scamCategory and riskLevel are required.' });
+  }
+  const alertLog = db.createFamilyAlert({
+    userId: req.user.id,
+    scamCategory: String(scamCategory),
+    riskLevel: String(riskLevel),
+    summary: String(summary),
+  });
+  res.status(201).json({ success: true, alert: alertLog });
+});
+
+// ==========================================
 // 5. COMMUNITY REPORTING & PREFERENCES
 // ==========================================
 
-app.post('/api/reports', authenticateToken, (req, res) => {
+app.post('/api/reports', requireAuth, (req, res) => {
   try {
     const { category, details, scanId, anonymous } = req.body;
     if (!category || !details) {
@@ -639,13 +912,20 @@ app.get('/api/reports', (req, res) => {
   res.json({ success: true, reports });
 });
 
-app.get('/api/user/preferences', authenticateToken, (req, res) => {
+app.get('/api/user/preferences', requireAuth, (req, res) => {
   const preferences = db.getUserPreferences(req.user.id);
   res.json({ success: true, preferences });
 });
 
-app.put('/api/user/preferences', authenticateToken, (req, res) => {
-  const updated = db.updateUserPreferences(req.user.id, req.body);
+app.put('/api/user/preferences', requireAuth, (req, res) => {
+  const allowedKeys = ['saveScanHistory', 'saveEvidenceOriginals', 'enableNotifications', 'language', 'themeMode'];
+  const sanitized = {};
+  for (const key of allowedKeys) {
+    if (req.body && Object.prototype.hasOwnProperty.call(req.body, key)) {
+      sanitized[key] = req.body[key];
+    }
+  }
+  const updated = db.updateUserPreferences(req.user.id, sanitized);
   res.json({ success: true, preferences: updated });
 });
 
@@ -676,11 +956,11 @@ function isValidUpiId(upiId) {
 app.all('/api/lookup/phone', (req, res) => {
   try {
     const number = req.body?.number || req.query?.phone || req.query?.number;
-    if (!number || number.trim().length < 5) {
-      return res.status(400).json({ error: 'Please provide a valid phone number.' });
+    const normalized = normalizePhone(number);
+    if (!number || normalized.length < 7 || normalized.length > 15) {
+      return res.status(400).json({ error: 'Please provide a valid phone number (7–15 digits).' });
     }
 
-    const normalized = normalizePhone(number);
     const reports = db.getPhoneReports(normalized);
 
     if (!reports || reports.length === 0) {
@@ -729,11 +1009,10 @@ app.all('/api/lookup/phone', (req, res) => {
 app.post('/api/lookup/phone/report', (req, res) => {
   try {
     const { number, category, description, carrier, region, anonymous = true } = req.body;
-    if (!number || !category) {
-      return res.status(400).json({ error: 'Phone number and category are required.' });
-    }
-
     const normalized = normalizePhone(number);
+    if (!number || normalized.length < 7 || normalized.length > 15 || !category) {
+      return res.status(400).json({ error: 'Valid phone number and scam category are required.' });
+    }
     const report = db.addPhoneReport({
       number: normalized,
       category: category.trim(),
@@ -827,6 +1106,18 @@ app.post('/api/lookup/upi/report', (req, res) => {
     console.error('UPI report error', e);
     res.status(500).json({ error: 'Failed to submit report.' });
   }
+});
+
+// Global Multer / Express Error Handler
+app.use((err, req, res, next) => {
+  if (err && err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(400).json({ error: 'Uploaded file exceeds the maximum allowed size limit (30MB).' });
+  }
+  if (err) {
+    console.error('Unhandled server error:', err.message);
+    return res.status(500).json({ error: 'Internal server error.' });
+  }
+  next();
 });
 
 // Start Server

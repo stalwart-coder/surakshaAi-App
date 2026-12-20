@@ -44,6 +44,7 @@ export const SCAM_RULES: ScamKeywordRule[] = [
       /(account\s*(bandh|block|suspend|freeze|deactivate|expire)|yono.*block|debit\s*card\s*block)/i,
       /(turant|immediately|aaj\s*hi|within\s*24\s*hours|24\s*ghante|urgent\s*kyc|kyc\s*update\s*karo)/i,
       /(તમારું.*(બંધ|એકાઉન્ટ|બ્લોક)|તાત્કાલિક|તરત\s*જ.*(કેવાયસી|kyc))/i,
+      /(बैंक\s*खाता|बंद\s*हो\s*जाएगा|तुरंत.*(अपडेट|क्लिक)|ব্যাংক\s*অ্যাকাউন্ট|ব্লক|வங்கி\s*கணக்கு|முடக்கப்படும்)/i,
       /(apk|sbi-.*\.site|pnb-.*\.top|hdfc-.*\.xyz|\.apk|tinyurl|bit\.ly)/i
     ],
     reasons: [
@@ -98,17 +99,51 @@ export const SCAM_RULES: ScamKeywordRule[] = [
     ]
   },
   {
-    category: 'Task / Part-Time Job / Crypto Scam',
+    category: 'Courier / Customs Seizure',
     weight: 80,
+    tactics: ['Authority', 'Fear', 'Urgency'],
+    patterns: [
+      /(fedex|dhl|courier|parcel).*?(customs|seized|drugs|passport|illegal|taiwan)/i,
+      /(trai|sim\s*block|disconnection).*?(crime|police|2\s*hours)/i
+    ],
+    reasons: [
+      {
+        title: 'Fake Courier / Customs Seizure Claim',
+        description: 'Fraudsters claim a parcel containing contraband was seized in your name to extort settlement fees.',
+        severity: 'DANGER',
+        indicatorType: 'IMPERSONATION'
+      }
+    ]
+  },
+  {
+    category: 'Lottery & Prize Advance-Fee',
+    weight: 75,
     tactics: ['Greed', 'Urgency'],
     patterns: [
-      /(earn\s*₹?\d+\s*daily|part\s*time\s*job|work\s*from\s*home|like\s*youtube\s*videos|hotel\s*review|telegram\s*group)/i,
-      /(daily\s*income|guaranteed\s*return|crypto\s*bonus|deposit\s*₹?\d+\s*get\s*₹?\d+)/i
+      /(kbc|lottery|lucky\s*draw|jackpot).*?(winner|won|lakh|crore|prize|inaam)/i,
+      /(processing\s*fee|registration\s*fee|tax\s*fee).*?(claim|prize|lottery)/i
+    ],
+    reasons: [
+      {
+        title: 'Advance-Fee Lottery Lure',
+        description: 'Promises fake lottery winnings while demanding upfront registration or tax fees.',
+        severity: 'WARNING',
+        indicatorType: 'FINANCIAL'
+      }
+    ]
+  },
+  {
+    category: 'Task / Part-Time Job / Crypto Scam',
+    weight: 75,
+    tactics: ['Greed', 'Urgency'],
+    patterns: [
+      /(earn\s*₹?\d+\s*daily|part\s*time\s*job|work\s*from\s*home|like\s*youtube\s*videos|hotel\s*review|telegram\s*group|prepaid\s*task)/i,
+      /(daily\s*income|guaranteed\s*return|crypto\s*bonus|deposit\s*₹?\d+\s*get\s*₹?\d+|vip\s*trading)/i
     ],
     reasons: [
       {
         title: 'Unrealistic Guaranteed Earnings',
-        description: 'Promises high daily income for basic tasks (liking videos) before demanding upfront crypto deposits.',
+        description: 'Promises high daily income for basic tasks (liking videos) before demanding upfront prepaid deposits.',
         severity: 'WARNING',
         indicatorType: 'FINANCIAL'
       }

@@ -1,176 +1,230 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, ScrollView, Switch } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Switch, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useSecurity } from '../store/securityStore';
-import { COLORS } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
+import { TYPOGRAPHY } from '../theme/typography';
+import { RADIUS, SPACING } from '../theme/tokens';
+import { PrimaryButton, SurakshaLogo } from '../components/ui';
 
-const SLIDES = [
+interface SlideData {
+  id: string;
+  tag: string;
+  title: string;
+  subtitle: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  highlights: { label: string; detail: string }[];
+}
+
+const SLIDES: SlideData[] = [
   {
-    id: 1,
-    tag: 'SCAM DETECTION',
-    title: 'India’s Scam Intelligence Companion',
-    subtitle: 'Suraksha AI detects deception before it strikes, powered by SurakshaNLP™ multilingual intelligence.',
-    scenarioType: 'Hinglish Phishing Alert',
-    scenarioTitle: 'Fake Bank KYC Threat',
-    scenarioText: 'Aapka SBI account aaj bandh ho jayega. Turant KYC update karein link par click karke...',
+    id: 'multilingual',
+    tag: 'Multilingual Detection',
+    title: 'Detect scams in your everyday language',
+    subtitle:
+      'Analyse suspicious SMS, WhatsApp messages, and forwarded texts in English, Hindi, Hinglish, Gujarati, Gujlish, Bengali, and Tamil.',
+    icon: 'chatbox-ellipses-outline',
+    highlights: [
+      { label: 'On-device AI', detail: 'Core scam detection works even without mobile data.' },
+      { label: 'Clear explanations', detail: 'Understand why a message was flagged before acting.' },
+    ],
   },
   {
-    id: 2,
-    tag: 'EMERGENCY SOS',
-    title: 'Neutralize Digital Arrest & Extortion',
-    subtitle: 'Never panic during intimidating calls from fake police, CBI, or customs officers. Get immediate guidance.',
-    scenarioType: 'Psychological Coercion',
-    scenarioTitle: 'Fake Cyber Police Skype Call',
-    scenarioText: 'Main Mumbai Police DCP bol raha hoon. Call disconnect kiya toh physical arrest team aayegi...',
+    id: 'verification',
+    tag: 'Links, Numbers & UPI',
+    title: 'Verify suspicious links and payment requests',
+    subtitle:
+      'Check unfamiliar URLs, unknown phone numbers, and UPI IDs before you click, reply, or send money.',
+    icon: 'link-outline',
+    highlights: [
+      { label: 'Link inspection', detail: 'Detects shortened URLs and lookalike banking domains.' },
+      { label: 'Screenshot & voice scan', detail: 'Extract text from images or review call recordings.' },
+    ],
   },
   {
-    id: 3,
-    tag: 'MULTILINGUAL AI',
-    title: 'Code-Mixed & Dialect Intelligence',
-    subtitle: 'Understands mixed Indian scripts: Hindi, Gujarati, Marathi, Bengali, Tamil, Telugu, and Romanized spellings.',
-    scenarioType: 'Regional Discom Fraud',
-    scenarioTitle: 'Gujlish Power Cut Warning',
-    scenarioText: 'તમારું PGVCL Electricity બિલ આજે રાત્રે 9:30 કટ થશે. તાત્કાલિક અમારા અધિકારી પર call કરો...',
+    id: 'privacy',
+    tag: 'Private by Design',
+    title: 'Stay alert without losing control of your data',
+    subtitle:
+      'Turn on optional background notification monitoring and review detected threats on your own device.',
+    icon: 'lock-closed-outline',
+    highlights: [
+      { label: 'Explicit permissions', detail: 'Only monitor the sources you choose to enable.' },
+      { label: 'Emergency help', detail: 'Fast access to official 1930 cybercrime helpline steps.' },
+    ],
   },
 ];
 
 export const OnboardingScreen: React.FC = () => {
-  const { completeOnboarding, t, preferences, updatePermission } = useSecurity();
+  const { completeOnboarding, preferences, updatePermission } = useSecurity();
+  const { colors } = useTheme();
   const [currentSlide, setCurrentSlide] = useState(0);
 
-  const isLastSlide = currentSlide === SLIDES.length;
+  const isPermissionsStep = currentSlide >= SLIDES.length;
 
   const handleNext = () => {
     if (currentSlide < SLIDES.length) {
-      setCurrentSlide((prev) => prev + 1);
+      setCurrentSlide(currentSlide + 1);
+    } else {
+      completeOnboarding();
     }
   };
 
+  const slide = SLIDES[Math.min(currentSlide, SLIDES.length - 1)];
+
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        {/* Top Header */}
-        <View style={styles.topHeader}>
-          <View style={styles.logoRow}>
-            <View style={styles.logoBox}>
-              <Ionicons name="shield-checkmark" size={18} color="#ffffff" />
-            </View>
-            <Text style={styles.appTitle}>{t.appTitle}</Text>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={styles.topHeader}>
+        <View style={styles.brandRow}>
+          <SurakshaLogo size={34} />
+          <View>
+            <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text }]}>Suraksha AI</Text>
+            <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>Digital Fraud Protection</Text>
           </View>
-          {!isLastSlide && (
-            <TouchableOpacity onPress={() => setCurrentSlide(SLIDES.length)}>
-              <Text style={styles.skipText}>Skip</Text>
-            </TouchableOpacity>
-          )}
         </View>
 
-        {!isLastSlide ? (
-          // Slides View
-          <ScrollView contentContainerStyle={styles.slideBody} showsVerticalScrollIndicator={false}>
-            <View style={styles.tagBadge}>
-              <Ionicons name="sparkles" size={12} color={COLORS.primaryLight} style={{ marginRight: 4 }} />
-              <Text style={styles.tagText}>{SLIDES[currentSlide].tag}</Text>
+        <TouchableOpacity onPress={completeOnboarding} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primary }]}>Skip</Text>
+        </TouchableOpacity>
+      </View>
+
+      {!isPermissionsStep ? (
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          <View style={styles.heroWrap}>
+            <View
+              style={[
+                styles.heroCircle,
+                { backgroundColor: colors.primarySoft, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons name={slide.icon} size={34} color={colors.primary} />
             </View>
+            <View style={[styles.tagChip, { backgroundColor: colors.surfaceMuted }]}>
+              <Text style={[TYPOGRAPHY.caption, { color: colors.primary }]}>{slide.tag}</Text>
+            </View>
+            <Text style={[TYPOGRAPHY.heroTitle, { color: colors.text, textAlign: 'center', marginTop: SPACING.sm }]}>
+              {slide.title}
+            </Text>
+            <Text
+              style={[
+                TYPOGRAPHY.bodyRegular,
+                { color: colors.textSecondary, textAlign: 'center', marginTop: SPACING.sm },
+              ]}
+            >
+              {slide.subtitle}
+            </Text>
+          </View>
 
-            <Text style={styles.slideTitle}>{SLIDES[currentSlide].title}</Text>
-            <Text style={styles.slideSubtitle}>{SLIDES[currentSlide].subtitle}</Text>
-
-            {/* Intercepted Preview Card */}
-            <View style={styles.threatCard}>
-              <View style={styles.threatHeader}>
-                <View style={styles.threatTypeRow}>
-                  <Ionicons name="warning" size={12} color={COLORS.riskCritical} style={{ marginRight: 4 }} />
-                  <Text style={styles.threatType}>{SLIDES[currentSlide].scenarioType}</Text>
+          <View style={styles.highlightsList}>
+            {slide.highlights.map((item) => (
+              <View
+                key={item.label}
+                style={[styles.highlightCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+              >
+                <View style={[styles.checkDot, { backgroundColor: colors.primarySoft }]}>
+                  <Ionicons name="checkmark" size={16} color={colors.primary} />
                 </View>
-                <Text style={styles.interceptedBadge}>INTERCEPTED</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text }]}>{item.label}</Text>
+                  <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginTop: 2 }]}>
+                    {item.detail}
+                  </Text>
+                </View>
               </View>
+            ))}
+          </View>
 
-              <Text style={styles.threatTitle}>{SLIDES[currentSlide].scenarioTitle}</Text>
-              <View style={styles.threatSnippetBox}>
-                <Text style={styles.threatSnippet}>"{SLIDES[currentSlide].scenarioText}"</Text>
-              </View>
-            </View>
-
-            {/* Dots */}
+          <View style={styles.footerControls}>
             <View style={styles.dotsRow}>
-              {SLIDES.map((_, i) => (
+              {[...SLIDES, { id: 'permissions' }].map((item, i) => (
                 <View
-                  key={i}
+                  key={item.id}
                   style={[
                     styles.dot,
                     {
-                      width: i === currentSlide ? 24 : 6,
-                      backgroundColor: i === currentSlide ? COLORS.primary : '#334155',
+                      width: i === currentSlide ? 22 : 7,
+                      backgroundColor: i === currentSlide ? colors.primary : colors.borderStrong,
                     },
                   ]}
                 />
               ))}
             </View>
 
-            <TouchableOpacity style={styles.primaryBtn} onPress={handleNext} activeOpacity={0.8}>
-              <Text style={styles.primaryBtnText}>
-                {currentSlide === SLIDES.length - 1 ? 'Configure Protection' : 'Next'}
-              </Text>
-              <Ionicons name="arrow-forward" size={16} color="#ffffff" />
-            </TouchableOpacity>
-          </ScrollView>
-        ) : (
-          // Permissions & Privacy Screen
-          <ScrollView contentContainerStyle={styles.slideBody} showsVerticalScrollIndicator={false}>
-            <View style={styles.lockIconBox}>
-              <Ionicons name="lock-closed" size={24} color={COLORS.primaryLight} />
+            <PrimaryButton
+              label={currentSlide === SLIDES.length - 1 ? 'Continue to setup' : 'Next'}
+              icon="arrow-forward"
+              onPress={handleNext}
+            />
+          </View>
+        </ScrollView>
+      ) : (
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          <View style={styles.heroWrap}>
+            <View
+              style={[
+                styles.heroCircle,
+                { backgroundColor: colors.primarySoft, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons name="shield-checkmark-outline" size={34} color={colors.primary} />
             </View>
-
-            <Text style={styles.slideTitle}>You Are In Full Control</Text>
-            <Text style={styles.slideSubtitle}>
-              Suraksha AI respects your privacy. Scam heuristic models execute on-device with zero data harvesting.
+            <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text, textAlign: 'center', marginTop: SPACING.md }]}>
+              Choose how Suraksha AI protects you
             </Text>
+            <Text
+              style={[
+                TYPOGRAPHY.bodyRegular,
+                { color: colors.textSecondary, textAlign: 'center', marginTop: SPACING.xs },
+              ]}
+            >
+              You can change these preferences at any time in Settings.
+            </Text>
+          </View>
 
-            <View style={styles.smartProtectionBox}>
-              <View style={styles.smartHeader}>
-                <Ionicons name="shield-checkmark" size={16} color={COLORS.primaryLight} style={{ marginRight: 6 }} />
-                <Text style={styles.smartTitle}>Smart Protection Shield (Active)</Text>
+          <View style={[styles.permCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.permRow}>
+              <View style={{ flex: 1, paddingRight: SPACING.md }}>
+                <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text }]}>Security alerts</Text>
+                <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginTop: 2 }]}>
+                  Show notifications when a suspicious message is detected.
+                </Text>
               </View>
-              <Text style={styles.smartDesc}>
-                Real-time on-device scam heuristics analyze suspicious code-mixed text and urgent payment threats.
-              </Text>
+              <Switch
+                value={preferences.permissions.notifications}
+                onValueChange={(val) => updatePermission('notifications', val)}
+                trackColor={{ false: colors.borderStrong, true: colors.primary }}
+                thumbColor="#FFFFFF"
+              />
             </View>
 
-            <View style={styles.permissionsList}>
-              <Text style={styles.permListHeader}>PROGRESSIVE PERMISSIONS:</Text>
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
-              <View style={styles.permItem}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.permName}>Security Notifications</Text>
-                  <Text style={styles.permDesc}>Real-time scam warnings & emergency SOS alarms</Text>
-                </View>
-                <Switch
-                  value={preferences.permissions.notifications}
-                  onValueChange={(val) => updatePermission('notifications', val)}
-                  trackColor={{ false: '#334155', true: COLORS.primary }}
-                />
+            <View style={styles.permRow}>
+              <View style={{ flex: 1, paddingRight: SPACING.md }}>
+                <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text }]}>Message screening</Text>
+                <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginTop: 2 }]}>
+                  Check incoming SMS and supported chat notifications locally.
+                </Text>
               </View>
-
-              <View style={styles.permItem}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.permName}>Background Notification & SMS</Text>
-                  <Text style={styles.permDesc}>Automatic scam detection for incoming messages</Text>
-                </View>
-                <Switch
-                  value={preferences.permissions.messages}
-                  onValueChange={(val) => updatePermission('messages', val)}
-                  trackColor={{ false: '#334155', true: COLORS.primary }}
-                />
-              </View>
+              <Switch
+                value={preferences.permissions.messages}
+                onValueChange={(val) => updatePermission('messages', val)}
+                trackColor={{ false: colors.borderStrong, true: colors.primary }}
+                thumbColor="#FFFFFF"
+              />
             </View>
+          </View>
 
-            <TouchableOpacity style={styles.primaryBtn} onPress={completeOnboarding} activeOpacity={0.8}>
-              <Text style={styles.primaryBtnText}>Activate Suraksha Shield</Text>
-              <Ionicons name="shield-checkmark" size={16} color="#ffffff" />
-            </TouchableOpacity>
-          </ScrollView>
-        )}
-      </View>
+          <View style={styles.footerControls}>
+            <PrimaryButton
+              label="Get started"
+              icon="shield-checkmark-outline"
+              onPress={completeOnboarding}
+            />
+          </View>
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 };
@@ -178,217 +232,90 @@ export const OnboardingScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#060a12',
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    justifyContent: 'space-between',
   },
   topHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
   },
-  logoRow: {
+  brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
-  logoBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: COLORS.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  appTitle: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '900',
-  },
-  skipText: {
-    color: '#94a3b8',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  slideBody: {
+  scrollContent: {
     flexGrow: 1,
-    justifyContent: 'center',
-    paddingVertical: 20,
-  },
-  tagBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(5, 150, 105, 0.2)',
-    borderColor: 'rgba(5, 150, 105, 0.4)',
-    borderWidth: 1,
-    borderRadius: 99,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    alignSelf: 'flex-start',
-    marginBottom: 12,
-  },
-  tagText: {
-    color: COLORS.primaryLight,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  slideTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#ffffff',
-    lineHeight: 28,
-  },
-  slideSubtitle: {
-    fontSize: 12,
-    color: '#94a3b8',
-    lineHeight: 18,
-    marginTop: 6,
-  },
-  threatCard: {
-    backgroundColor: '#0f172a',
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    marginVertical: 20,
-  },
-  threatHeader: {
-    flexDirection: 'row',
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: SPACING.xl,
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
   },
-  threatTypeRow: {
+  heroWrap: {
+    alignItems: 'center',
+    paddingTop: SPACING.md,
+  },
+  heroCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: SPACING.md,
+  },
+  tagChip: {
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+  },
+  highlightsList: {
+    gap: SPACING.sm,
+    marginVertical: SPACING.lg,
+  },
+  highlightCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: SPACING.md,
+    padding: SPACING.md,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+  },
+  checkDot: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  permCard: {
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    padding: SPACING.md,
+    marginVertical: SPACING.lg,
+  },
+  permRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: SPACING.xs,
   },
-  threatType: {
-    color: COLORS.riskCritical,
-    fontSize: 10,
-    fontWeight: '800',
+  divider: {
+    height: 1,
+    marginVertical: SPACING.md,
   },
-  interceptedBadge: {
-    color: COLORS.riskSafe,
-    fontSize: 9,
-    fontWeight: '800',
-    fontFamily: 'monospace',
-  },
-  threatTitle: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '800',
-    marginBottom: 6,
-  },
-  threatSnippetBox: {
-    backgroundColor: '#060a12',
-    padding: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-  },
-  threatSnippet: {
-    color: '#cbd5e1',
-    fontSize: 11,
-    fontStyle: 'italic',
-    fontFamily: 'monospace',
+  footerControls: {
+    gap: SPACING.md,
   },
   dotsRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 20,
   },
   dot: {
-    height: 6,
-    borderRadius: 99,
-  },
-  primaryBtn: {
-    backgroundColor: COLORS.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 18,
-    gap: 8,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  primaryBtnText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  lockIconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: 'rgba(5, 150, 105, 0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.primary,
-    marginBottom: 14,
-  },
-  smartProtectionBox: {
-    backgroundColor: '#0f172a',
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(5, 150, 105, 0.4)',
-    marginVertical: 16,
-  },
-  smartHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  smartTitle: {
-    color: COLORS.primaryLight,
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  smartDesc: {
-    color: '#cbd5e1',
-    fontSize: 11,
-    lineHeight: 16,
-  },
-  permissionsList: {
-    gap: 10,
-    marginBottom: 20,
-  },
-  permListHeader: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#94a3b8',
-    letterSpacing: 0.8,
-  },
-  permItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0f172a',
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-  },
-  permName: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  permDesc: {
-    color: '#64748b',
-    fontSize: 10,
-    marginTop: 2,
+    height: 7,
+    borderRadius: 4,
   },
 });

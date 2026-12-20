@@ -1,0 +1,15 @@
+{
+  "id2label": {
+    "0": "LEGITIMATE",
+    "1": "SCAM"
+  },
+  "label2id": {
+    "LEGITIMATE": 0,
+    "SCAM": 1
+  },
+  "thresholds": {
+    "scam_high": 0.75,
+    "uncertain_low": 0.32,
+    "scam_decision": 0.41
+  }
+}

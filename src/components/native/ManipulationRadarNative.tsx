@@ -13,7 +13,7 @@ interface ManipulationRadarProps {
 export const ManipulationRadarNative: React.FC<ManipulationRadarProps> = ({ tactics }) => {
   const { colors } = useTheme();
 
-  if (tactics.length === 0) {
+  if (!tactics || tactics.length === 0) {
     return (
       <View style={[styles.emptyContainer, { backgroundColor: colors.successSurface, borderColor: colors.success }]}>
         <Ionicons name="shield-checkmark" size={16} color={colors.success} style={{ marginRight: 6 }} />
@@ -55,11 +55,11 @@ export const ManipulationRadarNative: React.FC<ManipulationRadarProps> = ({ tact
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary }]}>
-          PSYCHOLOGICAL MANIPULATION RADAR
+        <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.text }]}>
+          Manipulation Indicators
         </Text>
-        <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.danger }]}>
-          {tactics.length} Triggers Identified
+        <Text style={[TYPOGRAPHY.caption, { color: colors.danger, fontWeight: '600' }]}>
+          {tactics.length} {tactics.length === 1 ? 'signal' : 'signals'}
         </Text>
       </View>
 
@@ -89,7 +89,7 @@ export const ManipulationRadarNative: React.FC<ManipulationRadarProps> = ({ tact
                 {tactic.description}
               </Text>
 
-              {tactic.matchedSnippets.length > 0 && (
+              {tactic.matchedSnippets && tactic.matchedSnippets.length > 0 && (
                 <View style={styles.snippetsRow}>
                   {tactic.matchedSnippets.map((snippet, idx) => (
                     <View

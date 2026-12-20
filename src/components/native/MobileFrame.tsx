@@ -44,9 +44,9 @@ export const MobileFrame: React.FC<MobileFrameProps> = ({ children }) => {
       {/* Top Floating Utility Bar on Desktop */}
       <View style={styles.topControlBar}>
         <View style={styles.appTitleBrand}>
-          <View style={[styles.brandDot, { backgroundColor: colors.primary }]} />
-          <Text style={[styles.brandTitleText, { color: isDark ? '#f8fafc' : '#0f172a' }]}>
-            Suraksha AI <Text style={{ color: colors.primaryLight, fontSize: 11 }}>PROD MOBILE</Text>
+          <View style={[styles.brandDot, { backgroundColor: colors.primaryAccent }]} />
+          <Text style={[styles.brandTitleText, { color: isDark ? '#F8FAFC' : '#0F172A' }]}>
+            Suraksha AI
           </Text>
         </View>
 

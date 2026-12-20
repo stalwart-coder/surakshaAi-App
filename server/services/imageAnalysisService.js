@@ -132,7 +132,7 @@ async function analyzeScreenshotImage(fileBuffer, originalFilename = '', mimeTyp
   }
 
   // Run threat analysis on the extracted text
-  const nlpResult = analyzeTextMessage(extractedText);
+  const nlpResult = await analyzeTextMessage(extractedText);
 
   return {
     ...nlpResult,

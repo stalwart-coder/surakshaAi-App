@@ -191,6 +191,8 @@ export async function syncAutoProtectionSettings(settings: {
   smsAnalyzeAll?: boolean;
   saveHistory?: boolean;
   showNotifications?: boolean;
+  backendUrl?: string;
+  authToken?: string;
 }): Promise<boolean> {
   if (Platform.OS !== "android" || !SurakshaNotificationModule) {
     return false;

@@ -24,6 +24,9 @@ const initialSchema = {
   audit_logs: [],
   phone_reports: [],
   upi_reports: [],
+  family_members: [],
+  family_alerts: [],
+  otp_codes: [],
 };
 
 class Database {
@@ -35,7 +38,9 @@ class Database {
     try {
       if (fs.existsSync(DB_FILE)) {
         const raw = fs.readFileSync(DB_FILE, 'utf8');
-        return JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        // Non-destructive schema migration: preserve existing data and ensure new collections exist
+        return { ...JSON.parse(JSON.stringify(initialSchema)), ...parsed };
       }
     } catch (e) {
       console.error('Error loading DB, creating fresh state', e);
@@ -46,10 +51,22 @@ class Database {
 
   save(dataToSave = this.data) {
     try {
-      fs.writeFileSync(DB_FILE, JSON.stringify(dataToSave, null, 2), 'utf8');
+      const tmpFile = `${DB_FILE}.tmp`;
+      fs.writeFileSync(tmpFile, JSON.stringify(dataToSave, null, 2), 'utf8');
+      fs.renameSync(tmpFile, DB_FILE);
     } catch (e) {
-      console.error('Error saving DB to disk', e);
+      try {
+        fs.writeFileSync(DB_FILE, JSON.stringify(dataToSave, null, 2), 'utf8');
+      } catch (innerErr) {
+        console.error('Error saving DB to disk', innerErr);
+      }
     }
+  }
+
+  sanitizeUser(user) {
+    if (!user) return null;
+    const { passwordHash, ...safeUser } = user;
+    return safeUser;
   }
 
   // --- Users & Sessions ---
@@ -201,7 +218,18 @@ class Database {
 
   // --- Evidence Vault ---
   createEvidence({ userId, scanId = null, title, scamCategory, type, content, storageReference = null, fileSize = 0, riskLevel, notes = '', tags = [] }) {
-    const sha256Fingerprint = crypto.createHash('sha256').update(content || storageReference || Date.now().toString()).digest('hex');
+    if (!this.data.evidence) this.data.evidence = [];
+    const fingerprintSource = (content || storageReference || title || '').trim().toLowerCase();
+    const sha256Fingerprint = crypto.createHash('sha256').update(fingerprintSource || Date.now().toString()).digest('hex');
+
+    // SHA-256 deduplication per user
+    const duplicate = this.data.evidence.find(
+      (e) => e.userId === userId && e.sha256Fingerprint === sha256Fingerprint
+    );
+    if (duplicate) {
+      return { ...duplicate, isDuplicate: true };
+    }
+
     const caseReferenceId = `SAI-EV-${Math.floor(10000 + Math.random() * 90000)}`;
 
     const item = {
@@ -386,6 +414,120 @@ class Database {
     return this.data.upi_reports
       .filter((r) => r.upiId === normalizedUpiId)
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  // --- Family Circle Management ---
+  getFamilyMembers(userId) {
+    if (!this.data.family_members) return [];
+    return this.data.family_members
+      .filter((m) => m.userId === userId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  addFamilyMember({ userId, name, relation, phone, sharingLevel = 'ALERT_ONLY' }) {
+    if (!this.data.family_members) this.data.family_members = [];
+    const existing = this.data.family_members.find(
+      (m) => m.userId === userId && m.phone === phone
+    );
+    if (existing) {
+      return { duplicate: true, member: existing };
+    }
+    const member = {
+      id: `fam_${crypto.randomBytes(6).toString('hex')}`,
+      userId,
+      name: name.trim(),
+      relation: (relation || 'Family').trim(),
+      phone: phone.trim(),
+      avatarBg: 'bg-blue-600',
+      protectionEnabled: true,
+      sharingLevel,
+      lastActive: 'Active',
+      recentAlertCount: 0,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.family_members.push(member);
+    this.save();
+    return { duplicate: false, member };
+  }
+
+  updateFamilyMember(id, userId, updates) {
+    if (!this.data.family_members) return null;
+    const member = this.data.family_members.find((m) => m.id === id && m.userId === userId);
+    if (!member) return null;
+    Object.assign(member, updates);
+    this.save();
+    return member;
+  }
+
+  removeFamilyMember(id, userId) {
+    if (!this.data.family_members) return false;
+    const idx = this.data.family_members.findIndex((m) => m.id === id && m.userId === userId);
+    if (idx === -1) return false;
+    this.data.family_members.splice(idx, 1);
+    this.save();
+    return true;
+  }
+
+  createFamilyAlert({ userId, scamCategory, riskLevel, summary = '' }) {
+    if (!this.data.family_alerts) this.data.family_alerts = [];
+    const protectedMembers = this.getFamilyMembers(userId).filter((m) => m.protectionEnabled);
+    const notifiedMemberIds = protectedMembers.map((m) => m.id);
+    protectedMembers.forEach((m) => {
+      m.recentAlertCount = (m.recentAlertCount || 0) + 1;
+      m.lastActive = 'Alert dispatched';
+    });
+    const alertLog = {
+      id: `famal_${crypto.randomBytes(6).toString('hex')}`,
+      userId,
+      scamCategory,
+      riskLevel,
+      summary,
+      notifiedMemberIds,
+      notifiedCount: notifiedMemberIds.length,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.family_alerts.push(alertLog);
+    this.save();
+    return alertLog;
+  }
+
+  getFamilyAlerts(userId) {
+    if (!this.data.family_alerts) return [];
+    return this.data.family_alerts
+      .filter((a) => a.userId === userId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  // --- OTP Management ---
+  saveOtp(phone, codeHash, expiresAt) {
+    if (!this.data.otp_codes) this.data.otp_codes = [];
+    this.data.otp_codes = this.data.otp_codes.filter((o) => o.phone !== phone);
+    this.data.otp_codes.push({ phone, codeHash, expiresAt, attempts: 0, createdAt: Date.now() });
+    this.save();
+  }
+
+  verifyOtp(phone, codeHash) {
+    if (!this.data.otp_codes) return { valid: false, reason: 'No OTP requested for this number.' };
+    const entry = this.data.otp_codes.find((o) => o.phone === phone);
+    if (!entry) return { valid: false, reason: 'No OTP requested for this number.' };
+    if (Date.now() > entry.expiresAt) {
+      this.data.otp_codes = this.data.otp_codes.filter((o) => o.phone !== phone);
+      this.save();
+      return { valid: false, reason: 'OTP has expired. Please request a new code.' };
+    }
+    entry.attempts += 1;
+    if (entry.attempts > 5) {
+      this.data.otp_codes = this.data.otp_codes.filter((o) => o.phone !== phone);
+      this.save();
+      return { valid: false, reason: 'Too many invalid attempts. Request a new OTP.' };
+    }
+    if (entry.codeHash !== codeHash) {
+      this.save();
+      return { valid: false, reason: 'Incorrect 6-digit OTP.' };
+    }
+    this.data.otp_codes = this.data.otp_codes.filter((o) => o.phone !== phone);
+    this.save();
+    return { valid: true };
   }
 }
 

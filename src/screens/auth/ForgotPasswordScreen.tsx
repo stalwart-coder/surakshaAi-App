@@ -6,14 +6,17 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../store/authStore';
 import { useTheme } from '../../theme/ThemeContext';
 import { TYPOGRAPHY } from '../../theme/typography';
 import { RADIUS, SPACING, TOUCH_TARGET } from '../../theme/tokens';
 import { validateEmail } from '../../services/auth/authService';
+import { PrimaryButton, ErrorMessage } from '../../components/ui';
 
 interface ForgotPasswordScreenProps {
   onNavigateLogin: () => void;
@@ -25,13 +28,15 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ onNa
 
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null
+  );
 
   const handleReset = async () => {
     setStatusMessage(null);
     const check = validateEmail(email);
     if (!check.isValid) {
-      setStatusMessage({ type: 'error', text: check.error || 'Invalid email address' });
+      setStatusMessage({ type: 'error', text: check.error || 'Enter a valid email address.' });
       return;
     }
 
@@ -47,103 +52,103 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ onNa
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={[styles.container, { backgroundColor: colors.background }]}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-    >
-      {/* Top Nav */}
-      <View style={styles.topNav}>
-        <TouchableOpacity onPress={onNavigateLogin} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={20} color={colors.textSecondary} />
-          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.textSecondary, marginLeft: 4 }]}>
-            Back to Sign In
-          </Text>
-        </TouchableOpacity>
-      </View>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.container}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <TouchableOpacity onPress={onNavigateLogin} style={styles.backBtn}>
+            <Ionicons name="arrow-back" size={18} color={colors.textSecondary} />
+            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.textSecondary, marginLeft: 6 }]}>
+              Back to Sign in
+            </Text>
+          </TouchableOpacity>
 
-      <View style={styles.header}>
-        <View style={[styles.iconBox, { backgroundColor: colors.primaryMuted, borderColor: colors.primary }]}>
-          <Ionicons name="key-outline" size={28} color={colors.primaryLight} />
-        </View>
-        <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text, marginTop: SPACING.md }]}>
-          Reset Security Password
-        </Text>
-        <Text style={[TYPOGRAPHY.bodyRegular, { color: colors.textSecondary, marginTop: SPACING.xs, textAlign: 'center' }]}>
-          We will dispatch a secure recovery token to your registered email
-        </Text>
-      </View>
-
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        {statusMessage && (
-          <View
-            style={[
-              styles.statusBox,
-              {
-                backgroundColor: statusMessage.type === 'success' ? colors.successSurface : colors.dangerSurface,
-                borderColor: statusMessage.type === 'success' ? colors.success : colors.dangerBorder,
-              },
-            ]}
-          >
-            <Ionicons
-              name={statusMessage.type === 'success' ? 'checkmark-circle' : 'alert-circle'}
-              size={16}
-              color={statusMessage.type === 'success' ? colors.success : colors.danger}
-              style={{ marginRight: 6 }}
-            />
-            <Text
+          <View style={styles.header}>
+            <View
               style={[
-                TYPOGRAPHY.subTextMedium,
-                { color: statusMessage.type === 'success' ? colors.success : colors.dangerText, flex: 1 },
+                styles.iconBox,
+                { backgroundColor: colors.primarySoft, borderColor: colors.border },
               ]}
             >
-              {statusMessage.text}
+              <Ionicons name="key-outline" size={26} color={colors.primary} />
+            </View>
+            <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text, marginTop: SPACING.md }]}>
+              Reset password
+            </Text>
+            <Text
+              style={[
+                TYPOGRAPHY.bodyRegular,
+                { color: colors.textSecondary, marginTop: SPACING.xs, textAlign: 'center' },
+              ]}
+            >
+              Enter your registered email address to request a password recovery token.
             </Text>
           </View>
-        )}
 
-        <Text style={[TYPOGRAPHY.sectionTitle, { color: colors.textSecondary, marginBottom: SPACING.xs }]}>
-          REGISTERED EMAIL
-        </Text>
-        <View style={[styles.inputContainer, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
-          <Ionicons name="mail-outline" size={18} color={colors.textMuted} style={{ marginRight: SPACING.sm }} />
-          <TextInput
-            value={email}
-            onChangeText={(val) => {
-              setEmail(val);
-              setStatusMessage(null);
-            }}
-            placeholder="e.g. name@example.com"
-            placeholderTextColor={colors.inputPlaceholder}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            style={[styles.input, { color: colors.inputText }]}
-          />
-        </View>
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            {statusMessage && statusMessage.type === 'error' && (
+              <View style={{ marginBottom: SPACING.md }}>
+                <ErrorMessage message={statusMessage.text} />
+              </View>
+            )}
 
-        <TouchableOpacity
-          onPress={handleReset}
-          disabled={loading || !email.trim()}
-          activeOpacity={0.85}
-          style={[
-            styles.primaryButton,
-            {
-              backgroundColor: colors.primary,
-              opacity: loading || !email.trim() ? 0.6 : 1,
-            },
-          ]}
-        >
-          {loading ? (
-            <ActivityIndicator size="small" color="#ffffff" />
-          ) : (
-            <>
-              <Text style={[TYPOGRAPHY.buttonPrimary, { color: '#ffffff' }]}>Send Recovery Token</Text>
-              <Ionicons name="send" size={16} color="#ffffff" />
-            </>
-          )}
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+            {statusMessage && statusMessage.type === 'success' && (
+              <View
+                style={[
+                  styles.successBox,
+                  { backgroundColor: colors.successSoft, borderColor: colors.successBorder },
+                ]}
+              >
+                <Ionicons name="checkmark-circle-outline" size={18} color={colors.success} />
+                <Text style={[TYPOGRAPHY.subText, { color: colors.text, flex: 1 }]}>
+                  {statusMessage.text}
+                </Text>
+              </View>
+            )}
+
+            <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary, marginBottom: 6 }]}>
+              Registered email
+            </Text>
+            <View
+              style={[
+                styles.inputContainer,
+                { backgroundColor: colors.inputBg, borderColor: colors.inputBorder },
+              ]}
+            >
+              <Ionicons name="mail-outline" size={18} color={colors.textMuted} style={styles.inputIcon} />
+              <TextInput
+                value={email}
+                onChangeText={(val) => {
+                  setEmail(val);
+                  setStatusMessage(null);
+                }}
+                placeholder="name@example.com"
+                placeholderTextColor={colors.inputPlaceholder}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                style={[styles.input, { color: colors.inputText }]}
+              />
+            </View>
+
+            <View style={{ marginTop: SPACING.lg }}>
+              <PrimaryButton
+                label="Send recovery email"
+                icon="send-outline"
+                onPress={handleReset}
+                loading={loading}
+                disabled={!email.trim()}
+              />
+            </View>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 };
 
@@ -151,62 +156,55 @@ const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
     paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.xxl,
-    paddingBottom: SPACING.xxl,
+    paddingVertical: SPACING.lg,
     justifyContent: 'center',
-  },
-  topNav: {
-    marginBottom: SPACING.md,
   },
   backBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
+    marginBottom: SPACING.lg,
   },
   header: {
     alignItems: 'center',
-    marginBottom: SPACING.xl,
+    marginBottom: SPACING.lg,
   },
   iconBox: {
-    width: 58,
-    height: 58,
+    width: 56,
+    height: 56,
     borderRadius: RADIUS.lg,
-    borderWidth: 1.5,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   card: {
-    borderRadius: RADIUS.xl,
-    padding: SPACING.xl,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.lg,
     borderWidth: 1,
-    elevation: 3,
   },
-  statusBox: {
+  successBox: {
     flexDirection: 'row',
-    alignItems: 'center',
-    padding: SPACING.md,
-    borderRadius: RADIUS.md,
+    alignItems: 'flex-start',
+    gap: SPACING.sm,
     borderWidth: 1,
-    marginBottom: SPACING.lg,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: RADIUS.md,
     borderWidth: 1,
+    height: TOUCH_TARGET.inputHeight,
     paddingHorizontal: SPACING.md,
-    marginBottom: SPACING.lg,
-    minHeight: TOUCH_TARGET.minHeight,
+  },
+  inputIcon: {
+    marginRight: SPACING.sm,
   },
   input: {
     flex: 1,
-    fontSize: 14,
-  },
-  primaryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: TOUCH_TARGET.minHeight,
-    borderRadius: RADIUS.md,
-    gap: SPACING.xs,
+    fontSize: 15,
+    height: '100%',
   },
 });

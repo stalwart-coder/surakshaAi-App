@@ -6,20 +6,40 @@ import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system';
 import { AnalysisResult, EvidenceItem } from '../../types/security';
 import { analyzeWithML } from '../mlNLP';
+import { analyzeSuspiciousLink } from '../scanner/linkAnalyzer';
+import { surakshaStorage, STORAGE_KEYS } from '../storage/asyncStorage';
 
 // ==========================================
 // BACKEND URL CONFIGURATION
-// Set PRODUCTION_BACKEND_URL to a deployed backend.
-// e.g. 'https://suraksha-ai.railway.app/api'
-// When empty/unreachable, the app uses on-device analysis.
+// Production release builds require EXPO_PUBLIC_API_URL (HTTPS).
+// Localhost / 10.0.2.2 fallbacks are restricted strictly to __DEV__ builds.
 // ==========================================
-const PRODUCTION_BACKEND_URL = ''; // Set to deployed URL when available
+const ENV_BACKEND_URL =
+  (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) || '';
 
-const BACKEND_CANDIDATES: string[] = [
-  ...(PRODUCTION_BACKEND_URL ? [PRODUCTION_BACKEND_URL] : []),
-  // No LAN dev IPs here — they cause 12s hangs on production devices.
-  // Add a deployed URL to PRODUCTION_BACKEND_URL above to enable server-side OCR/STT.
-];
+const CLEAN_ENV_URL = ENV_BACKEND_URL.trim().replace(/\/+$/, '');
+const IS_DEV_BUILD = typeof __DEV__ !== 'undefined' ? __DEV__ : true;
+
+const BACKEND_CANDIDATES: string[] = Array.from(
+  new Set(
+    [
+      CLEAN_ENV_URL,
+      ...(IS_DEV_BUILD
+        ? Platform.OS === 'web'
+          ? ['http://localhost:4000/api']
+          : ['http://10.0.2.2:4000/api', 'http://localhost:4000/api']
+        : []),
+    ].filter(Boolean)
+  )
+);
+
+export function isBackendConfigured(): boolean {
+  return BACKEND_CANDIDATES.length > 0;
+}
+
+export function getBackendBaseUrl(): string {
+  return BACKEND_CANDIDATES[0] || '';
+}
 
 let activeAuthToken: string | null = null;
 let currentUserId: string = 'guest_user';
@@ -52,6 +72,10 @@ export function setAuthToken(token: string | null, userId: string = 'guest_user'
 }
 
 async function request(endpoint: string, options: RequestInit = {}, timeoutMs = 12000): Promise<any> {
+  if (BACKEND_CANDIDATES.length === 0) {
+    throw new Error('BACKEND_NOT_CONFIGURED');
+  }
+
   const headers: Record<string, string> = {
     'x-user-id': currentUserId,
     ...(options.headers as Record<string, string>),
@@ -97,35 +121,35 @@ async function request(endpoint: string, options: RequestInit = {}, timeoutMs = 
   throw new Error('BACKEND_UNREACHABLE');
 }
 
-// ==========================================
-// TEXT SCAN — with on-device fallback
-// ==========================================
-export async function submitTextScan(text: string, privacyPreference = 'SAVE_HISTORY'): Promise<AnalysisResult> {
+async function saveLocalScanHistory(result: AnalysisResult) {
   try {
-    const data = await request('/scan/text', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, privacyPreference }),
-    });
-
-    return {
-      ...data.result,
-      id: data.scanId || `scan_${Date.now()}`,
-      type: 'TEXT',
-      inputContent: text,
-      source: data.result?.source || 'ml_model',
+    const existing = (await surakshaStorage.getItem<any[]>(STORAGE_KEYS.SCAN_HISTORY)) || [];
+    const entry = {
+      id: result.id,
+      type: result.type,
+      inputContent: result.inputContent,
+      createdAt: new Date().toISOString(),
+      analysis: result,
     };
-  } catch (e: any) {
-    if (e.message === 'BACKEND_UNREACHABLE') {
-      // Use on-device heuristic ML — genuinely works offline
-      return await analyzeWithML(text, 'TEXT');
-    }
-    throw e;
-  }
+    const next = [entry, ...existing.filter((s) => s.id !== result.id)].slice(0, 100);
+    await surakshaStorage.setItem(STORAGE_KEYS.SCAN_HISTORY, next);
+  } catch {}
 }
 
 // ==========================================
-// LINK SCAN — honest failure when backend down
+// TEXT SCAN — Offline-First On-Device AI (Layer A + B + C)
+// Runs completely without internet or external servers.
+// ==========================================
+export async function submitTextScan(text: string, privacyPreference = 'SAVE_HISTORY'): Promise<AnalysisResult> {
+  const result = await analyzeWithML(text, 'TEXT');
+  if (privacyPreference === 'SAVE_HISTORY') {
+    await saveLocalScanHistory(result);
+  }
+  return result;
+}
+
+// ==========================================
+// LINK SCAN — backend + offline linkAnalyzer fallback
 // ==========================================
 export async function submitLinkScan(url: string, privacyPreference = 'SAVE_HISTORY'): Promise<AnalysisResult> {
   try {
@@ -135,15 +159,78 @@ export async function submitLinkScan(url: string, privacyPreference = 'SAVE_HIST
       body: JSON.stringify({ url, privacyPreference }),
     });
 
-    return {
+    const localResult: AnalysisResult = {
       ...data.result,
       id: data.scanId || `scan_${Date.now()}`,
       type: 'LINK',
       inputContent: url,
+      source: data.result?.source || 'offline_heuristic',
     };
+    if (privacyPreference === 'SAVE_HISTORY') {
+      await saveLocalScanHistory(localResult);
+    }
+    return localResult;
   } catch (e: any) {
-    if (e.message === 'BACKEND_UNREACHABLE') {
-      throw new Error('Link analysis requires an internet connection to the Suraksha AI server. Please check your connection and try again.');
+    if (e.message === 'BACKEND_UNREACHABLE' || e.message === 'BACKEND_NOT_CONFIGURED') {
+      const localLink = analyzeSuspiciousLink(url);
+      const isScam = localLink.riskLevel !== 'SAFE' && localLink.riskLevel !== 'LOW';
+      const normalizedRisk =
+        localLink.riskLevel === 'SAFE' ? 'LOW' : localLink.riskLevel === 'SUSPICIOUS' ? 'MEDIUM' : localLink.riskLevel;
+      const localResult: AnalysisResult = {
+        id: `scan-link-${Date.now()}`,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        type: 'LINK',
+        inputContent: url,
+        riskScore: localLink.riskScore,
+        riskLevel: normalizedRisk,
+        confidence: 62,
+        scamCategory: localLink.isBrandMismatch
+          ? 'Brand Impersonation Phishing'
+          : localLink.hasPunycode
+          ? 'Homograph Punycode Trap'
+          : localLink.isShortened
+          ? 'Shortened Obfuscated Link'
+          : isScam
+          ? 'Suspicious Phishing URL'
+          : 'Unverified Domain',
+        categoryDescription: localLink.reasons.map((r) => r.description).join(' '),
+        isScam,
+        detectedLanguages: [{ name: 'English', code: 'en', percentage: 100, scriptType: 'Latin (Hinglish/Romanized)' }],
+        manipulationTactics: [],
+        reasons: localLink.reasons.map((r, i) => ({
+          id: `link-r-${i}`,
+          title: r.title,
+          description: r.description,
+          severity: r.severity,
+          indicatorType: 'SUSPICIOUS_LINK',
+        })),
+        immediateAction: isScam
+          ? 'Do NOT open this link or enter banking/personal credentials.'
+          : 'Offline structural check found no high-risk markers, but external threat intelligence was unavailable. Proceed with caution.',
+        stepByStepPlaybook: isScam
+          ? ['Do not click the URL.', 'Never install APK downloads from links.', 'Use official apps directly.']
+          : ['Confirm domain spelling and HTTPS certificate lock before entering credentials.'],
+        safeToRespond: !isScam,
+        source: 'offline_heuristic',
+        modelVersion: 'SurakshaLink-Offline-v2.1',
+        explanation:
+          localLink.reasons[0]?.description ||
+          'Link evaluated offline. External threat intelligence was unavailable so this URL is NOT guaranteed safe.',
+        limitations: ['Backend unreachable: redirect analysis and external threat-intelligence checks were skipped.'],
+        urlAnalysis: {
+          domain: localLink.domain,
+          isBrandMismatch: localLink.isBrandMismatch,
+          isShortened: localLink.isShortened,
+          hasPunycode: localLink.hasPunycode,
+          suspiciousSubdomains: localLink.suspiciousSubdomains,
+          safePreviewUrl: localLink.safePreviewUrl,
+          threatIntel: { checked: false, verdict: 'OFFLINE' },
+        },
+      };
+      if (privacyPreference === 'SAVE_HISTORY') {
+        await saveLocalScanHistory(localResult);
+      }
+      return localResult;
     }
     throw e;
   }
@@ -160,14 +247,19 @@ export async function submitImageScan(
   try {
     const formData = new FormData();
     if ('uri' in imageBlobOrBase64) {
-      // Resolve content:// URI to a local file:// path Android can actually read
-      const ext = imageBlobOrBase64.name?.includes('.') ? '.' + imageBlobOrBase64.name.split('.').pop() : '.jpg';
-      const resolvedUri = await resolveAndroidUri(imageBlobOrBase64.uri, ext);
-      formData.append('image', {
-        uri: resolvedUri,
-        name: imageBlobOrBase64.name || 'screenshot.jpg',
-        type: imageBlobOrBase64.type || 'image/jpeg',
-      } as any);
+      if (Platform.OS === 'web') {
+        const resp = await fetch(imageBlobOrBase64.uri);
+        const blob = await resp.blob();
+        formData.append('image', blob, imageBlobOrBase64.name || 'screenshot.jpg');
+      } else {
+        const ext = imageBlobOrBase64.name?.includes('.') ? '.' + imageBlobOrBase64.name.split('.').pop() : '.jpg';
+        const resolvedUri = await resolveAndroidUri(imageBlobOrBase64.uri, ext);
+        formData.append('image', {
+          uri: resolvedUri,
+          name: imageBlobOrBase64.name || 'screenshot.jpg',
+          type: imageBlobOrBase64.type || 'image/jpeg',
+        } as any);
+      }
     } else {
       formData.append('image', imageBlobOrBase64, 'screenshot.png');
     }
@@ -218,13 +310,19 @@ export async function submitImageScan(
       throw new Error('Image analysis is currently unavailable. Please check your internet connection.');
     }
 
-    return {
+    const imageResult: AnalysisResult = {
       ...data.result,
       id: data.scanId || `scan_${Date.now()}`,
       type: 'SCREENSHOT',
       inputContent: data.result.extractedText || userEditedText || '',
-      source: data.result?.source || 'ml_model',
+      source: data.result?.source || 'offline_heuristic',
+      ocrConfidence: data.result?.ocrConfidence,
+      confidence: data.result?.confidence ?? data.result?.ocrConfidence,
     };
+    if (privacyPreference === 'SAVE_HISTORY') {
+      await saveLocalScanHistory(imageResult);
+    }
+    return imageResult;
   } catch (e: any) {
     const msg = (e?.message || '').toLowerCase();
     if (msg.includes('text') || msg.includes('ocr') || msg.includes('format') ||
@@ -250,14 +348,19 @@ export async function submitAudioScan(
     const formData = new FormData();
     onProgress?.('Preparing audio file...', 5);
     if ('uri' in audioBlobOrFile) {
-      // Resolve content:// URI to a local file:// path Android can actually read
-      const ext = audioBlobOrFile.name?.includes('.') ? '.' + audioBlobOrFile.name.split('.').pop() : '.m4a';
-      const resolvedUri = await resolveAndroidUri(audioBlobOrFile.uri, ext);
-      formData.append('audio', {
-        uri: resolvedUri,
-        name: audioBlobOrFile.name || 'recording.m4a',
-        type: audioBlobOrFile.type || 'audio/m4a',
-      } as any);
+      if (Platform.OS === 'web') {
+        const resp = await fetch(audioBlobOrFile.uri);
+        const blob = await resp.blob();
+        formData.append('audio', blob, audioBlobOrFile.name || 'recording.m4a');
+      } else {
+        const ext = audioBlobOrFile.name?.includes('.') ? '.' + audioBlobOrFile.name.split('.').pop() : '.m4a';
+        const resolvedUri = await resolveAndroidUri(audioBlobOrFile.uri, ext);
+        formData.append('audio', {
+          uri: resolvedUri,
+          name: audioBlobOrFile.name || 'recording.m4a',
+          type: audioBlobOrFile.type || 'audio/m4a',
+        } as any);
+      }
     } else {
       formData.append('audio', audioBlobOrFile, 'recording.m4a');
     }
@@ -305,13 +408,20 @@ export async function submitAudioScan(
       throw new Error('Audio transcription timed out. Please try a shorter clip.');
     }
 
-    return {
+    const audioResult: AnalysisResult = {
       ...completedResult,
       id: scanId,
       type: 'CALL_GUARD',
       inputContent: completedResult.transcript?.text || '',
     };
+    if (privacyPreference === 'SAVE_HISTORY') {
+      await saveLocalScanHistory(audioResult);
+    }
+    return audioResult;
   } catch (e: any) {
+    if (e.message === 'BACKEND_NOT_CONFIGURED') {
+      throw new Error('Audio analysis backend is not configured in this build. Set EXPO_PUBLIC_API_URL to your deployed HTTPS server.');
+    }
     if (e.message === 'BACKEND_UNREACHABLE') {
       throw new Error('Audio analysis requires an internet connection to the Suraksha AI server. Please check your connection and try again.');
     }
@@ -320,23 +430,162 @@ export async function submitAudioScan(
 }
 
 // ==========================================
-// SCAN HISTORY
+// QR CODE SCAN — backend + offline URL/UPI/text fallback
+// Never automatically opens decoded URLs or initiates payments.
 // ==========================================
-export async function fetchScanHistory(type?: string, search?: string, riskLevel?: string) {
-  try {
-    let endpoint = '/scans?';
-    if (type) endpoint += `type=${type}&`;
-    if (search) endpoint += `search=${encodeURIComponent(search)}&`;
-    if (riskLevel) endpoint += `riskLevel=${riskLevel}&`;
+export async function submitQrScan(rawData: string, privacyPreference = 'SAVE_HISTORY'): Promise<AnalysisResult> {
+  const clean = (rawData || '').trim();
+  if (!clean) {
+    throw new Error('Please provide decoded QR content to analyze.');
+  }
 
-    const data = await request(endpoint);
-    return data.scans || [];
-  } catch {
-    return []; // Return empty — don't throw on history fetch failure
+  try {
+    const data = await request('/scan/qr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rawData: clean, privacyPreference }),
+    });
+
+    const qrResult: AnalysisResult = {
+      ...data.result,
+      id: data.scanId || `scan_qr_${Date.now()}`,
+      type: 'QR',
+      inputContent: clean,
+      source: data.result?.source || 'offline_heuristic',
+    };
+    if (privacyPreference === 'SAVE_HISTORY') {
+      await saveLocalScanHistory(qrResult);
+    }
+    return qrResult;
+  } catch (e: any) {
+    if (e.message !== 'BACKEND_UNREACHABLE' && e.message !== 'BACKEND_NOT_CONFIGURED') {
+      throw e;
+    }
+
+    // Honest offline fallback
+    const lower = clean.toLowerCase();
+    if (lower.startsWith('upi://pay')) {
+      let pa: string | undefined;
+      let pn: string | undefined;
+      let am: string | undefined;
+      try {
+        const u = new URL(clean);
+        pa = u.searchParams.get('pa') || undefined;
+        pn = u.searchParams.get('pn') || undefined;
+        am = u.searchParams.get('am') || undefined;
+      } catch {}
+
+      const result: AnalysisResult = {
+        id: `scan-qr-upi-${Date.now()}`,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        type: 'QR',
+        inputContent: clean,
+        riskScore: am ? 40 : 25,
+        riskLevel: am ? 'MEDIUM' : 'LOW',
+        confidence: 60,
+        scamCategory: 'UPI Payment QR (Offline Check)',
+        categoryDescription: `Initiates a UPI payment to ${pa || 'unknown payee'}${am ? ` for ₹${am}` : ''}.`,
+        isScam: false,
+        detectedLanguages: [{ name: 'English', code: 'en', percentage: 100, scriptType: 'Latin (Hinglish/Romanized)' }],
+        manipulationTactics: [],
+        reasons: [
+          {
+            id: 'qr-upi-warn',
+            title: 'Payment QR Detected',
+            description: 'Scanning a QR ALWAYS sends money — never scan a QR to receive money or refunds.',
+            severity: 'WARNING',
+            indicatorType: 'FINANCIAL',
+          },
+        ],
+        immediateAction: 'Verify the recipient name before entering your UPI PIN. Do NOT pay unless intended.',
+        stepByStepPlaybook: [
+          'Confirm payee UPI ID independently.',
+          'Never enter UPI PIN to receive refunds.',
+        ],
+        safeToRespond: false,
+        source: 'offline_heuristic',
+        explanation: `Decoded UPI payment QR for "${pa || 'unknown'}"${pn ? ` (${pn})` : ''}${am ? `, amount ₹${am}` : ''}. Community report check skipped (offline).`,
+        limitations: ['Backend unreachable: community scam reports for this UPI ID could not be checked.'],
+        qrDecoded: { rawData: clean, payloadType: 'UPI', upiDetails: { pa, pn, am } },
+      };
+      if (privacyPreference === 'SAVE_HISTORY') {
+        await saveLocalScanHistory(result);
+      }
+      return result;
+    }
+
+    if (/^https?:\/\//i.test(clean) || /^www\./i.test(clean)) {
+      const linkRes = await submitLinkScan(clean, 'NO_HISTORY');
+      const result: AnalysisResult = {
+        ...linkRes,
+        id: `scan-qr-url-${Date.now()}`,
+        type: 'QR',
+        qrDecoded: { rawData: clean, payloadType: 'URL' },
+      };
+      if (privacyPreference === 'SAVE_HISTORY') {
+        await saveLocalScanHistory(result);
+      }
+      return result;
+    }
+
+    const textRes = await analyzeWithML(clean, 'QR');
+    const result: AnalysisResult = {
+      ...textRes,
+      type: 'QR',
+      qrDecoded: { rawData: clean, payloadType: 'TEXT' },
+    };
+    if (privacyPreference === 'SAVE_HISTORY') {
+      await saveLocalScanHistory(result);
+    }
+    return result;
   }
 }
 
+// ==========================================
+// SCAN HISTORY — Offline-First AsyncStorage + Optional Server Sync
+// ==========================================
+export async function fetchScanHistory(type?: string, search?: string, riskLevel?: string) {
+  const localRecords = (await surakshaStorage.getItem<any[]>(STORAGE_KEYS.SCAN_HISTORY)) || [];
+  let remoteRecords: any[] = [];
+  if (activeAuthToken) {
+    try {
+      let endpoint = '/scans?';
+      if (type) endpoint += `type=${type}&`;
+      if (search) endpoint += `search=${encodeURIComponent(search)}&`;
+      if (riskLevel) endpoint += `riskLevel=${riskLevel}&`;
+      const data = await request(endpoint, {}, 4000);
+      remoteRecords = data.scans || [];
+    } catch {
+      remoteRecords = [];
+    }
+  }
+
+  const byId = new Map<string, any>();
+  for (const r of [...localRecords, ...remoteRecords]) {
+    if (r?.id && !byId.has(r.id)) byId.set(r.id, r);
+  }
+  let merged = Array.from(byId.values());
+  if (type) merged = merged.filter((s) => s.type === type);
+  if (riskLevel) merged = merged.filter((s) => s.analysis?.riskLevel === riskLevel);
+  if (search) {
+    const q = search.toLowerCase();
+    merged = merged.filter(
+      (s) =>
+        (s.inputContent || '').toLowerCase().includes(q) ||
+        (s.analysis?.scamCategory || '').toLowerCase().includes(q)
+    );
+  }
+  return merged;
+}
+
 export async function deleteScanRecord(scanId: string) {
+  try {
+    const localRecords = (await surakshaStorage.getItem<any[]>(STORAGE_KEYS.SCAN_HISTORY)) || [];
+    await surakshaStorage.setItem(
+      STORAGE_KEYS.SCAN_HISTORY,
+      localRecords.filter((s) => s.id !== scanId)
+    );
+  } catch {}
   try {
     return await request(`/scan/${scanId}`, { method: 'DELETE' });
   } catch {
@@ -425,5 +674,99 @@ export async function lookupUpi(upiId: string) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ upiId }),
+  });
+}
+
+export async function reportUpi(upiId: string, category: string, description?: string) {
+  return await request('/lookup/upi/report', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ upiId, category, description }),
+  });
+}
+
+// ==========================================
+// AUTHENTICATION API
+// ==========================================
+export async function apiLogin(email: string, password: string) {
+  return await request('/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function apiRegister(name: string, email: string, password: string) {
+  return await request('/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, email, password }),
+  });
+}
+
+export async function apiSendOtp(phone: string) {
+  return await request('/auth/otp/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+}
+
+export async function apiVerifyOtp(phone: string, otp: string) {
+  return await request('/auth/otp/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, otp }),
+  });
+}
+
+export async function apiGetMe() {
+  return await request('/auth/me');
+}
+
+// ==========================================
+// FAMILY CIRCLE API
+// ==========================================
+export async function fetchFamilyCircle() {
+  return await request('/family');
+}
+
+export async function addFamilyMemberApi(member: {
+  name: string;
+  relation: string;
+  phone: string;
+  sharingLevel: string;
+}) {
+  return await request('/family', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(member),
+  });
+}
+
+export async function updateFamilyMemberApi(
+  id: string,
+  updates: { protectionEnabled?: boolean; sharingLevel?: string }
+) {
+  return await request(`/family/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(updates),
+  });
+}
+
+export async function removeFamilyMemberApi(id: string) {
+  return await request(`/family/${id}`, { method: 'DELETE' });
+}
+
+export async function notifyFamilyAlertApi(payload: {
+  scamCategory: string;
+  riskLevel: string;
+  summary?: string;
+}) {
+  return await request('/family/notify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   });
 }

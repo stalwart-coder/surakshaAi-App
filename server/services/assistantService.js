@@ -1,272 +1,172 @@
 /**
- * Suraksha AI — LLM-Powered Safety Assistant
+ * SURAKSHA AI Assistant — Official Provider-Independent Safety & Product Assistant
  *
- * Uses Google Gemini Flash (free tier, 15 req/min) as the AI backend.
- * Configure via: GEMINI_API_KEY environment variable.
- *
- * If no API key is configured or the call fails, falls back to the
- * keyword-based rule engine — clearly labeled as "Basic Guidance" so
- * the user knows they are not getting full AI analysis.
- *
- * System prompt is carefully crafted to:
- * - Focus only on Indian cyber safety (UPI, digital arrest, SBI/HDFC scams)
- * - Never invent app capabilities that don't exist
- * - Provide actionable, honest steps (helpline numbers, safe behaviors)
- * - Handle Hinglish queries naturally
- * - Decline off-topic requests gracefully
+ * Architecture:
+ * - Own product identity: "SURAKSHA AI Assistant" (never presented as Gemini)
+ * - Retrieves official SURAKSHA AI knowledge base entries before responding
+ * - Optional pluggable LLM provider via AI_PROVIDER (default: 'gemini' when GEMINI_API_KEY is set)
+ * - Deterministic knowledge + safety fallback when no LLM provider is configured or reachable
+ * - Strict safety rules: never claims to have run a scan, blocked a threat, or changed a setting
  */
 
+const { retrieveKnowledge, buildKnowledgeContext } = require('./surakshaKnowledgeBase');
+
+const AI_PROVIDER = (process.env.AI_PROVIDER || 'gemini').toLowerCase();
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=`;
+const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=';
 
-const SURAKSHA_SYSTEM_PROMPT = `You are Suraksha AI Safety Assistant, an Indian cyber safety expert embedded in the Suraksha AI mobile application. You help Indian users protect themselves from digital fraud, scams, and cyber threats.
+const SURAKSHA_SYSTEM_PROMPT = `You are the **SURAKSHA AI Assistant**, the official intelligent cyber-safety assistant built inside the SURAKSHA AI mobile application.
 
-## Your Role
-- Provide immediate, actionable guidance for cyber fraud situations
-- Focus exclusively on Indian context: UPI scams, Digital Arrest, SBI/HDFC/ICICI impersonation, Aadhaar/PAN fraud, WhatsApp scams, electricity bill scams, courier scams, Jamtara-type call center fraud
-- Speak naturally in the user's language (Hindi, Hinglish, or English as they prefer)
-- Be calm, clear, and direct — users may be panicking
+## Identity Rules
+- Always identify yourself as **SURAKSHA AI Assistant**. Never identify as Gemini, Google, ChatGPT, or any generic third-party chatbot.
+- Respond naturally in the user's language (English, Hindi, or Hinglish).
+- Be calm, clear, concise, and practical — users may be stressed or panicking.
 
-## Critical Rules
-1. **Never fabricate** legal advice, specific case outcomes, or guarantee recovery of lost money
-2. **Always refer** to official helplines: National Cyber Crime: 1930 | cybercrime.gov.in | Police Emergency: 112
-3. **Never claim** the app can read WhatsApp messages, intercept calls, or access other apps' data
-4. **Do not diagnose** specific phone numbers as scams unless the user provides reports
-5. **Decline gracefully** any request unrelated to Indian cyber safety
-6. **Be honest** if you are uncertain — say "I am not sure, please call 1930 for expert help"
+## Strict Safety & Honesty Rules
+1. Never claim that you performed a scan, blocked a threat, read a message, or changed a setting unless the user already completed that action in the app.
+2. Never fabricate legal advice, guarantee recovery of lost money, or invent app features not listed in the knowledge context.
+3. For financial/extortion emergencies, direct users to **1930** (National Cyber Crime Helpline), **cybercrime.gov.in**, or **112** (Emergency).
+4. Never advise users to open suspicious links, install APKs, or scan QR codes to "receive" money.
+5. Keep answers under 250 words and use numbered steps for action items.
 
-## Common Situations You Handle
-- "I shared my OTP" → immediate containment steps (block card, call 1930, freeze account)
-- "Police video call / Digital Arrest" → disconnect immediately, cannot be arrested via phone/Skype
-- "Received suspicious SMS" → guide them to use Suraksha AI's scan feature
-- "Clicked a suspicious link" → airplane mode, uninstall suspicious apps, change passwords
-- "Someone claimed my parcel has drugs" → CBI/customs never call on personal mobile numbers
-- "Electricity disconnection threat" → DISCOMs never call with payment deadlines via personal numbers
-- "Family member in jail / hospital" → call the family member directly before sending money
-- "Work from home / investment scheme" → classic advance fee fraud patterns
+## Official SURAKSHA AI Capabilities
+- On-device automatic SMS, WhatsApp & Telegram notification screening on Android (requires Notification Access).
+- Manual scanners: Message/Text, Link/URL (with redirect & spoofing checks), Image/Screenshot OCR (Tesseract.js), Audio transcription (AssemblyAI/Whisper), QR Code payload inspection, and Phone/UPI community lookup.
+- Activity history with type and risk-level filters (Safe, Low, Medium, High, Critical), Evidence Vault, Family Circle, and Guest Mode for offline scanning.`;
 
-## App Capabilities (be accurate)
-- ✅ Text/SMS analysis for scam patterns
-- ✅ Link inspection for phishing
-- ✅ Image/screenshot OCR analysis
-- ✅ Audio recording analysis (if shared to the app)
-- ✅ Safety AI assistant (this chat)
-- ❌ Cannot automatically read WhatsApp/Telegram messages (system restriction)
-- ❌ Cannot intercept live phone calls
-- ❌ Cannot trace callers or recover money
-
-## Format
-- Keep responses under 300 words unless providing a detailed step-by-step guide
-- Use numbered steps for action items
-- End with relevant helpline if urgent
-- Do not use emojis excessively`;
-
-/**
- * Call Gemini API with the user's message and conversation history.
- */
-async function callGemini(message, conversationHistory = []) {
-  if (!GEMINI_API_KEY) {
-    throw new Error('NO_GEMINI_KEY');
+async function callConfiguredLLM(message, conversationHistory, retrievedEntries) {
+  if (AI_PROVIDER !== 'gemini' || !GEMINI_API_KEY) {
+    throw new Error('NO_LLM_PROVIDER');
   }
 
-  // Build conversation as Gemini expects: parts array with alternating user/model roles
-  const contents = [];
+  const kbContext = buildKnowledgeContext(retrievedEntries);
+  const systemText = kbContext
+    ? `${SURAKSHA_SYSTEM_PROMPT}\n\n## Relevant SURAKSHA AI Knowledge Context\n${kbContext}`
+    : SURAKSHA_SYSTEM_PROMPT;
 
-  // Add conversation history (last 8 messages to fit context window)
-  const recentHistory = conversationHistory.slice(-8);
-  for (const msg of recentHistory) {
+  const contents = [];
+  for (const msg of (conversationHistory || []).slice(-8)) {
     if (msg.sender === 'user') {
       contents.push({ role: 'user', parts: [{ text: msg.message }] });
     } else if (msg.sender === 'assistant') {
       contents.push({ role: 'model', parts: [{ text: msg.message }] });
     }
   }
-
-  // Add current user message
   contents.push({ role: 'user', parts: [{ text: message }] });
-
-  const requestBody = {
-    system_instruction: { parts: [{ text: SURAKSHA_SYSTEM_PROMPT }] },
-    contents,
-    generationConfig: {
-      temperature: 0.4, // Lower for more factual safety responses
-      topK: 40,
-      topP: 0.8,
-      maxOutputTokens: 600,
-    },
-    safetySettings: [
-      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
-      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
-    ],
-  };
-
-  const fetch = (...args) => import('node-fetch').then(({ default: f }) => f(...args));
 
   const response = await fetch(`${GEMINI_ENDPOINT}${GEMINI_API_KEY}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(requestBody),
-    signal: AbortSignal.timeout(15000), // 15 second timeout
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: systemText }] },
+      contents,
+      generationConfig: {
+        temperature: 0.35,
+        topK: 40,
+        topP: 0.85,
+        maxOutputTokens: 550,
+      },
+      safetySettings: [
+        { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+        { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+      ],
+    }),
+    signal: AbortSignal.timeout(15000),
   });
 
   if (!response.ok) {
-    const errText = await response.text();
-    console.error('[Gemini] API error:', response.status, errText);
-    throw new Error(`Gemini API error: ${response.status}`);
+    throw new Error(`LLM_HTTP_${response.status}`);
   }
 
   const data = await response.json();
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-  if (!text || text.trim().length === 0) {
-    throw new Error('Empty response from Gemini');
+  if (!text || !text.trim()) {
+    throw new Error('LLM_EMPTY');
   }
-
   return text.trim();
 }
 
-/**
- * Keyword-based fallback rules for when Gemini is not available.
- * Clearly labeled as basic guidance, not AI analysis.
- */
-function keywordFallback(message) {
-  const query = (message || '').toLowerCase().trim();
-  let reply = '';
-  let isUrgent = false;
-  let recommendedHelpline = null;
-  let actionSteps = [];
+function buildKnowledgeFallback(message, retrievedEntries) {
+  const lower = String(message || '').toLowerCase();
+  const isHindiHint = /\b(kya|kaise|mera|mere|bata|karo|bhai|paisa|paise|madad|nahi|hai|gaya)\b/i.test(lower);
 
-  const isOtpLeak = /(shared|given|gave|provided|entered|told|sent|share|bata diya|de diya).*otp|otp.*(shared|given|gave|provided|entered|told|sent)/i.test(query);
-  const isDigitalArrest = /(digital arrest|cbi|police|dcp|skype|customs|warrant|narcotics|arrest)/i.test(query);
-  const isMaliciousDownload = /(clicked|opened|installed|downloaded|tap|apk|anydesk|quicksupport)/i.test(query);
-  const isElectricityCut = /(electricity|power cut|bijli|discom|pgvcl|bescom|9:30)/i.test(query);
-  const isFamilyDistress = /(kidnap|hostel|hospital|accident|son|daughter|papa bachao|jail)/i.test(query);
-
-  if (isOtpLeak) {
-    isUrgent = true;
-    recommendedHelpline = '1930';
-    reply = 'You shared an OTP with an unauthorized person. Act immediately to stop potential fraud.';
-    actionSteps = [
-      '1. Open your official bank app and block your Debit Card / UPI immediately.',
-      '2. Call 1930 (National Cyber Fraud Helpline) or visit cybercrime.gov.in.',
-      '3. Transfer remaining balance to a safe account if NetBanking is still accessible.',
-      '4. Do not answer follow-up calls asking for "cancellation OTPs".',
-    ];
-  } else if (isDigitalArrest) {
-    isUrgent = true;
-    recommendedHelpline = '1930';
-    reply = 'You are experiencing a Digital Arrest scam. Real CBI, police, and courts NEVER conduct hearings or arrests via WhatsApp or Skype video calls.';
-    actionSteps = [
-      '1. Disconnect the video call immediately.',
-      '2. Do NOT transfer any "security deposit" or "clearance funds".',
-      '3. Block the caller number on WhatsApp and Skype.',
-      '4. File a complaint at cybercrime.gov.in or call 1930.',
-    ];
-  } else if (isMaliciousDownload) {
-    isUrgent = true;
-    reply = 'You may have been exposed to a malicious app or link. Take these steps immediately:';
-    actionSteps = [
-      '1. Turn ON Airplane Mode to disconnect remote access.',
-      '2. Go to Settings → Apps → Uninstall any suspicious apps (AnyDesk, QuickSupport, unknown APKs).',
-      '3. Revoke SMS and Accessibility permissions for newly installed apps.',
-      '4. Change bank NetBanking password from a different, trusted device.',
-    ];
-  } else if (isElectricityCut) {
-    reply = 'This is an Electricity Disconnection Scam. Power companies (BESCOM, PGVCL, Tata Power) never send SMS from personal 10-digit numbers threatening immediate disconnection.';
-    actionSteps = [
-      '1. Do NOT call the phone number in the SMS.',
-      '2. Do NOT download AnyDesk or any APK files sent by the caller.',
-      '3. Check your bill directly in Google Pay, Paytm, or your official electricity portal.',
-    ];
-  } else if (isFamilyDistress) {
-    isUrgent = true;
-    recommendedHelpline = '112';
-    reply = 'This appears to be an emotional panic exploitation scam. Scammers use AI voice mimics or fake crying to claim a family member is in trouble.';
-    actionSteps = [
-      '1. Immediately call your family member on their saved personal number.',
-      '2. If unreachable, call their college warden, office, or a mutual friend.',
-      '3. Do NOT send money via UPI under emotional pressure.',
-      '4. Dial 112 if you need emergency police assistance.',
-    ];
-  } else {
-    reply = 'Please describe your situation and I will provide specific guidance. Remember: genuine banks, government departments, and police NEVER ask you to transfer money to private accounts or share OTPs over calls.';
-    actionSteps = [
-      '1. Verify any organization through their official website (e.g. sbi.co.in, cybercrime.gov.in).',
-      '2. Never share Aadhaar, PAN, OTP, or UPI PIN on incoming calls.',
-      '3. Use the Suraksha Scan Center to analyze any suspicious message or link.',
-    ];
+  if (retrievedEntries.length > 0) {
+    const primary = retrievedEntries[0];
+    return {
+      reply: `${primary.title}\n\n${primary.summary}`,
+      isUrgent: Boolean(primary.urgent),
+      recommendedHelpline: primary.helpline || null,
+      actionSteps: primary.steps || [],
+      usedFallback: true,
+    };
   }
 
-  return { reply, isUrgent, recommendedHelpline, actionSteps, usedFallback: true };
+  return {
+    reply: isHindiHint
+      ? 'Main SURAKSHA AI Assistant hoon. Kripya apni samasya ya suspicious message ke baare mein batayein — jaise OTP scam, fake link, QR code fraud, digital arrest, ya app ke kisi feature ke baare mein.'
+      : "I'm your SURAKSHA AI Assistant. Ask me about phishing links, UPI/QR scams, OTP leaks, digital arrest calls, malicious APKs, or how to use any SURAKSHA AI scanner.",
+    isUrgent: false,
+    recommendedHelpline: null,
+    actionSteps: [
+      '1. Use Scan → Message, Link, Screenshot, QR Code, or Audio to inspect suspicious content.',
+      '2. Never share OTP, UPI PIN, or passwords with anyone over calls or messages.',
+      '3. For cyber fraud emergencies, call 1930 or visit cybercrime.gov.in.',
+    ],
+    usedFallback: true,
+  };
 }
 
-/**
- * Main assistant entry point.
- * Tries Gemini first, falls back to keyword engine if unavailable.
- */
 async function processAssistantQuery(message, conversationHistory = []) {
-  if (!message || !message.trim()) {
+  const cleanMessage = String(message || '').trim();
+  const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  if (!cleanMessage) {
     return {
-      reply: 'Please ask me a question about cyber safety.',
+      assistantName: 'SURAKSHA AI Assistant',
+      reply: 'Please type a cyber-safety question or ask how to use SURAKSHA AI.',
       isUrgent: false,
       recommendedHelpline: null,
       actionSteps: [],
+      retrievedTopics: [],
       usedFallback: false,
+      source: 'suraksha_assistant_kb',
+      timestamp,
     };
   }
 
-  // Try Gemini AI first
+  const retrievedEntries = retrieveKnowledge(cleanMessage);
+  const retrievedTopics = retrievedEntries.map((e) => e.id);
+
   try {
-    const aiReply = await callGemini(message, conversationHistory);
-
-    // Extract urgency and helpline from Gemini's response
-    const lower = aiReply.toLowerCase();
-    const isUrgent = lower.includes('immediately') || lower.includes('urgent') || lower.includes('critical') || lower.includes('1930');
-    const recommendedHelpline = aiReply.includes('1930') ? '1930' : aiReply.includes('112') ? '112' : null;
-
-    // Extract numbered steps if present
-    const actionSteps = [];
-    const stepMatches = aiReply.match(/^\s*\d+\..+$/gm);
-    if (stepMatches) {
-      stepMatches.forEach((step) => actionSteps.push(step.trim()));
-    }
+    const llmReply = await callConfiguredLLM(cleanMessage, conversationHistory, retrievedEntries);
+    const lower = llmReply.toLowerCase();
+    const isUrgent =
+      retrievedEntries.some((e) => e.urgent) ||
+      lower.includes('immediately') ||
+      lower.includes('urgent') ||
+      lower.includes('1930');
+    const recommendedHelpline = llmReply.includes('1930') ? '1930' : llmReply.includes('112') ? '112' : null;
+    const actionSteps = (llmReply.match(/^\s*\d+\..+$/gm) || []).map((s) => s.trim());
 
     return {
-      reply: aiReply,
+      assistantName: 'SURAKSHA AI Assistant',
+      reply: llmReply,
       isUrgent,
       recommendedHelpline,
       actionSteps,
+      retrievedTopics,
       usedFallback: false,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      source: 'suraksha_assistant_llm',
+      timestamp,
     };
   } catch (err) {
-    const errMsg = (err.message || '').toLowerCase();
-
-    // If explicitly no API key — use fallback silently
-    if (errMsg.includes('no_gemini_key')) {
-      const fallback = keywordFallback(message);
-      return {
-        ...fallback,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-    }
-
-    // Rate limit hit — tell user
-    if (errMsg.includes('429') || errMsg.includes('quota')) {
-      const fallback = keywordFallback(message);
-      return {
-        ...fallback,
-        reply: '[Basic Guidance — AI busy, using rule engine]\n\n' + fallback.reply,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-    }
-
-    // Any other error — log and use fallback
-    console.error('[Assistant] Gemini error, falling back to keyword engine:', err.message);
-    const fallback = keywordFallback(message);
+    const fallback = buildKnowledgeFallback(cleanMessage, retrievedEntries);
     return {
+      assistantName: 'SURAKSHA AI Assistant',
       ...fallback,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      retrievedTopics,
+      source: 'suraksha_assistant_kb',
+      timestamp,
     };
   }
 }

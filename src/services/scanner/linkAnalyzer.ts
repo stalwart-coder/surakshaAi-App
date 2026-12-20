@@ -45,23 +45,24 @@ export function analyzeSuspiciousLink(url: string): LinkAnalysisResult {
   }
 
   // Brand spoofing check
-  const officialDomains: Record<string, string> = {
-    sbi: 'onlinesbi.sbi',
-    hdfc: 'hdfcbank.com',
-    icici: 'icicibank.com',
-    pnb: 'pnbindia.in',
-    incometax: 'incometax.gov.in',
-    gov: 'gov.in',
-    epfo: 'epfindia.gov.in'
+  const officialDomains: Record<string, string[]> = {
+    sbi: ['onlinesbi.sbi', 'sbi.co.in', 'onlinesbi.com'],
+    hdfc: ['hdfcbank.com', 'hdfcbank.net'],
+    icici: ['icicibank.com'],
+    pnb: ['pnbindia.in', 'netpnb.com'],
+    incometax: ['incometax.gov.in'],
+    gov: ['gov.in', 'nic.in'],
+    epfo: ['epfindia.gov.in'],
   };
 
-  for (const [brand, legitDomain] of Object.entries(officialDomains)) {
-    if (domain.includes(brand) && !domain.endsWith(legitDomain) && !domain.endsWith(`.${legitDomain}`)) {
+  for (const [brand, legitDomains] of Object.entries(officialDomains)) {
+    const isLegit = legitDomains.some((d) => domain === d || domain.endsWith(`.${d}`));
+    if (domain.includes(brand) && !isLegit) {
       isBrandMismatch = true;
       mismatchedBrand = brand.toUpperCase();
       reasons.push({
         title: `Brand Impersonation (${brand.toUpperCase()})`,
-        description: `This domain contains the brand name '${brand.toUpperCase()}' but does not belong to the official registered domain '${legitDomain}'.`,
+        description: `This domain contains the brand name '${brand.toUpperCase()}' but does not belong to the official registered domain '${legitDomains[0]}'.`,
         severity: 'DANGER'
       });
       break;
@@ -88,7 +89,7 @@ export function analyzeSuspiciousLink(url: string): LinkAnalysisResult {
   }
 
   // Calculate score
-  let riskScore = 10;
+  let riskScore = reasons.length === 0 ? 5 : 10;
   if (isBrandMismatch) riskScore += 60;
   if (isShortened) riskScore += 25;
   if (reasons.some((r) => r.severity === 'DANGER')) riskScore += 30;

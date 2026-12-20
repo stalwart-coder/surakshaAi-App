@@ -25,10 +25,10 @@ export const NOTIFICATION_CHANNELS = {
 export async function setupNotificationChannels() {
   if (Platform.OS !== "android") return;
   await Notifications.setNotificationChannelAsync(NOTIFICATION_CHANNELS.CRITICAL, {
-    name: "🚨 Critical Scam Alerts",
+    name: "Critical Scam Alerts",
     importance: Notifications.AndroidImportance.MAX,
     vibrationPattern: [0, 250, 250, 250],
-    lightColor: "#FF0000",
+    lightColor: "#DC2626",
     sound: "default",
     enableVibrate: true,
     enableLights: true,
@@ -36,7 +36,7 @@ export async function setupNotificationChannels() {
     bypassDnd: true,
   });
   await Notifications.setNotificationChannelAsync(NOTIFICATION_CHANNELS.HIGH, {
-    name: "⚠️ High Risk Warnings",
+    name: "High Risk Warnings",
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 200, 100, 200],
     sound: "default",
@@ -44,12 +44,12 @@ export async function setupNotificationChannels() {
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
   });
   await Notifications.setNotificationChannelAsync(NOTIFICATION_CHANNELS.MEDIUM, {
-    name: "🔔 Suspicious Content",
+    name: "Suspicious Content",
     importance: Notifications.AndroidImportance.DEFAULT,
     sound: "default",
   });
   await Notifications.setNotificationChannelAsync(NOTIFICATION_CHANNELS.SYSTEM, {
-    name: "🛡️ Suraksha AI System",
+    name: "Suraksha AI System",
     importance: Notifications.AndroidImportance.LOW,
   });
 }
@@ -82,10 +82,14 @@ export async function postScamNotification(payload: ScamNotificationPayload): Pr
       ? NOTIFICATION_CHANNELS.HIGH
       : NOTIFICATION_CHANNELS.MEDIUM;
 
-  const emoji =
-    payload.riskLevel === "CRITICAL" ? "🚨" : payload.riskLevel === "HIGH" ? "⚠️" : "🔔";
+  const riskPrefix =
+    payload.riskLevel === "CRITICAL"
+      ? "Critical Risk"
+      : payload.riskLevel === "HIGH"
+      ? "High Risk"
+      : "Suspicious";
 
-  const title = `${emoji} Possible Scam — ${payload.source}`;
+  const title = `${riskPrefix} — ${payload.source}`;
   const body = payload.summary.length > 120 ? payload.summary.slice(0, 117) + "..." : payload.summary;
 
   const id = await Notifications.scheduleNotificationAsync({

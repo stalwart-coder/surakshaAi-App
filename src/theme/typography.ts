@@ -1,4 +1,4 @@
-import { StyleSheet, TextStyle, Platform } from 'react-native';
+import { TextStyle, Platform } from 'react-native';
 
 export const FONT_FAMILY = {
   regular: Platform.select({ ios: 'System', android: 'Roboto', default: 'sans-serif' }),
@@ -8,100 +8,112 @@ export const FONT_FAMILY = {
 };
 
 export const TYPOGRAPHY = {
-  // Display & Screen Titles
+  // Display & Screen Headings
   displayHero: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '900' as TextStyle['fontWeight'],
-    letterSpacing: -0.5,
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: '700' as TextStyle['fontWeight'],
+    letterSpacing: -0.4,
   },
   screenTitle: {
     fontSize: 22,
     lineHeight: 28,
-    fontWeight: '800' as TextStyle['fontWeight'],
+    fontWeight: '700' as TextStyle['fontWeight'],
     letterSpacing: -0.3,
   },
   sectionTitle: {
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '800' as TextStyle['fontWeight'],
-    letterSpacing: 1.0,
-    textTransform: 'uppercase' as TextStyle['textTransform'],
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '600' as TextStyle['fontWeight'],
+    letterSpacing: -0.1,
   },
   cardTitle: {
     fontSize: 15,
     lineHeight: 20,
-    fontWeight: '700' as TextStyle['fontWeight'],
+    fontWeight: '600' as TextStyle['fontWeight'],
   },
   cardTitleSemibold: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: '600' as TextStyle['fontWeight'],
+  },
+
+  // Body & Supporting Text
+  bodyRegular: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '400' as TextStyle['fontWeight'],
+  },
+  bodyMedium: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '500' as TextStyle['fontWeight'],
+  },
+  bodyBold: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '600' as TextStyle['fontWeight'],
+  },
+
+  subText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '400' as TextStyle['fontWeight'],
+  },
+  subTextMedium: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500' as TextStyle['fontWeight'],
+  },
+  caption: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '500' as TextStyle['fontWeight'],
+  },
+
+  // Controls & Badges
+  buttonPrimary: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '600' as TextStyle['fontWeight'],
+  },
+  buttonSecondary: {
     fontSize: 14,
     lineHeight: 18,
     fontWeight: '600' as TextStyle['fontWeight'],
   },
-
-  // Body Content
-  bodyRegular: {
-    fontSize: 13,
-    lineHeight: 19,
-    fontWeight: '400' as TextStyle['fontWeight'],
-  },
-  bodyMedium: {
-    fontSize: 13,
-    lineHeight: 19,
-    fontWeight: '500' as TextStyle['fontWeight'],
-  },
-  bodyBold: {
-    fontSize: 13,
-    lineHeight: 19,
-    fontWeight: '700' as TextStyle['fontWeight'],
-  },
-
-  // Secondary & Supporting
-  subText: {
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '400' as TextStyle['fontWeight'],
-  },
-  subTextMedium: {
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '600' as TextStyle['fontWeight'],
-  },
-  caption: {
-    fontSize: 10,
-    lineHeight: 14,
-    fontWeight: '500' as TextStyle['fontWeight'],
-  },
-
-  // Action & Buttons
-  buttonPrimary: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '800' as TextStyle['fontWeight'],
-    letterSpacing: 0.2,
-  },
-  buttonSecondary: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700' as TextStyle['fontWeight'],
-  },
-
-  // Indicators & Reference
   riskLabel: {
-    fontSize: 10,
-    lineHeight: 14,
-    fontWeight: '800' as TextStyle['fontWeight'],
-    letterSpacing: 0.6,
-    textTransform: 'uppercase' as TextStyle['textTransform'],
-  },
-  statNumber: {
-    fontSize: 18,
-    lineHeight: 22,
-    fontWeight: '900' as TextStyle['fontWeight'],
-  },
-  codeSnippet: {
     fontSize: 11,
     lineHeight: 15,
+    fontWeight: '600' as TextStyle['fontWeight'],
+    letterSpacing: 0.25,
+  },
+  statNumber: {
+    fontSize: 21,
+    lineHeight: 26,
+    fontWeight: '700' as TextStyle['fontWeight'],
+    fontVariant: ['tabular-nums'] as TextStyle['fontVariant'],
+    letterSpacing: -0.3,
+  },
+  monoCode: {
     fontFamily: FONT_FAMILY.mono,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  codeSnippet: {
+    fontFamily: FONT_FAMILY.mono,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  heroTitle: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '700' as TextStyle['fontWeight'],
+    letterSpacing: -0.4,
+  },
+  label: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600' as TextStyle['fontWeight'],
   },
 };
