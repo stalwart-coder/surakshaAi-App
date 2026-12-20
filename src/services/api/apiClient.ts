@@ -86,35 +86,34 @@ async function request(endpoint: string, options: RequestInit = {}, timeoutMs = 
   }
 
   for (const base of BACKEND_CANDIDATES) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
       const res = await fetch(`${base}${endpoint}`, {
         ...options,
         headers,
         signal: controller.signal,
       });
 
-      clearTimeout(timeoutId);
-
       if (res.ok) {
         return await res.json();
       }
 
-      // Server returned an error response — surface it
+      // Server returned an error response — surface it immediately (do NOT mask as unreachable)
       let errBody: any = {};
       try { errBody = await res.json(); } catch {}
-      throw new Error(errBody.error || `Server error (${res.status})`);
+      const serverErr: any = new Error(errBody.error || `Server error (${res.status})`);
+      serverErr.isHttpError = true;
+      serverErr.status = res.status;
+      throw serverErr;
     } catch (e: any) {
-      if (e.name === 'AbortError') continue; // Timed out — try next
-      if (e.message && !e.message.includes('fetch') && !e.message.includes('Network') && e.name !== 'AbortError') {
-        // Server returned a real error — re-throw immediately
-        if (!e.message.includes('Failed to fetch') && !e.message.includes('Network request failed')) {
-          throw e;
-        }
+      if (e?.isHttpError) {
+        throw e;
       }
+      if (e?.name === 'AbortError') continue; // Timed out — try next
       // Network error — try next candidate
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
@@ -689,19 +688,27 @@ export async function reportUpi(upiId: string, category: string, description?: s
 // AUTHENTICATION API
 // ==========================================
 export async function apiLogin(email: string, password: string) {
-  return await request('/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
+  return await request(
+    '/auth/login',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    },
+    30000
+  );
 }
 
 export async function apiRegister(name: string, email: string, password: string) {
-  return await request('/auth/register', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, email, password }),
-  });
+  return await request(
+    '/auth/register',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, password }),
+    },
+    30000
+  );
 }
 
 export async function apiSendOtp(phone: string) {
