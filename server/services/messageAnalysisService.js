@@ -7,9 +7,9 @@ const SCAM_PATTERNS = [
     weight: 95,
     keywords: [
       'digital arrest', 'cbi', 'cyber crime branch', 'narcotics', 'dcp', 'police officer',
-      'cyber police', 'delhi police', 'mumbai police', 'skype', 'arrest', 'warrant',
-      'court', 'parliament', 'contraband', 'ed office', 'call disconnect mat',
-      'video call par', 'kisi ko mat batana'
+      'cyber police', 'delhi police', 'mumbai police', 'police department', 'police se bol raha',
+      'thana se', 'skype', 'arrest', 'warrant', 'court', 'parliament', 'contraband', 'ed office',
+      'call disconnect mat', 'video call par', 'kisi ko mat batana'
     ],
     severity: 'CRITICAL',
     title: 'Digital Arrest / Police Extortion',
@@ -27,8 +27,9 @@ const SCAM_PATTERNS = [
     category: 'BANK_KYC_EXPIRY',
     weight: 90,
     keywords: [
-      'sbi', 'hdfc', 'icici', 'pnb', 'axis', 'yono', 'kyc', 'pan card', 'aadhaar',
-      'blocked today', 'account block', 'account bandh', 'account suspended',
+      'sbi', 'hdfc', 'icici', 'pnb', 'axis', 'yono', 'kyc', 'kyc expire', 'pan card', 'aadhaar',
+      'blocked today', 'account block', 'account bandh', 'account suspended', 'sim deactivate',
+      'sim band', 'sim block', 'otp bataiye', 'otp bataye', 'otp share', 'otp dijiye', 'details share',
       'update kyc', 'deactivated', 'netbanking expired', 'aaj block', 'turant kyc',
       '.apk', 'sbi-kyc', 'tamara kyc', 'તમારું', 'બંધ થઈ',
       'बैंक खाता', 'बंद हो जाएगा', 'तुरंत', 'अपडेट', 'ব্যাংক অ্যাকাউন্ট', 'ব্লক হয়ে যাবে', 'আপডেট',
@@ -144,18 +145,54 @@ const SCAM_PATTERNS = [
     keywords: [
       'guaranteed return', 'trading bot', 'crypto bonus', 'double your money',
       'vip trading', 'vip stock', 'ipo allotment guarantee', 'job offer fee',
-      'guaranteed job', 'security deposit job'
+      'guaranteed job', 'security deposit job', 'loan processing fee', 'instant loan fee'
     ],
     severity: 'HIGH',
-    title: 'Job / Investment Deception',
-    explanation: 'Promises unrealistic guaranteed trading profits or requires upfront fees for guaranteed job placement.',
-    immediateAction: 'Do not invest through unverified Telegram/WhatsApp groups or pay job security fees.',
+    title: 'Job / Loan / Investment Deception',
+    explanation: 'Promises unrealistic guaranteed trading profits or requires upfront fees for guaranteed job placement or loans.',
+    immediateAction: 'Do not invest through unverified Telegram/WhatsApp groups or pay job/loan processing fees.',
     stepByStepPlaybook: [
       'Verify stock/crypto platforms on SEBI registered entity directories.',
-      'Legitimate employers never ask candidates to pay registration or laptop deposits.',
+      'Legitimate employers and RBI-registered lenders never ask candidates to pay upfront registration or processing deposits.',
       'Report suspicious investment handles to 1930.',
     ],
-    officialSourceWarning: 'SEBI Advisory: "Beware of unregistered investment groups promising guaranteed high returns."',
+    officialSourceWarning: 'SEBI / RBI Advisory: "Beware of unregistered investment groups or instant loan offers demanding upfront fees."',
+  },
+  {
+    category: 'REMOTE_ACCESS_CONTROL',
+    weight: 92,
+    keywords: [
+      'anydesk', 'teamviewer', 'quicksupport', 'rustdesk', 'screen share',
+      'access de dijiye', 'remote access', 'customer care helpline', '9 digit code'
+    ],
+    severity: 'CRITICAL',
+    title: 'Remote Access / Screen-Share Scam',
+    explanation: 'Fraudster asks you to install AnyDesk, TeamViewer, or QuickSupport to remotely view OTPs and control banking apps.',
+    immediateAction: 'Do NOT install or share any remote-access code. Disconnect immediately.',
+    stepByStepPlaybook: [
+      'Legitimate banks and customer care NEVER ask you to install screen-sharing apps.',
+      'If already installed, switch ON Airplane Mode immediately and uninstall the remote-access app.',
+      'Call 1930 if any unauthorized transaction occurred.',
+    ],
+    officialSourceWarning: 'RBI & NPCI Advisory: "Never install screen-sharing apps on the instruction of unknown callers."',
+  },
+  {
+    category: 'QR_PAYMENT_MANIPULATION',
+    weight: 88,
+    keywords: [
+      'qr code scan karo', 'scan qr', 'payment receive ho jayegi', 'receive money qr',
+      'upi pin dalo paise', 'pin enter karo paise', 'olx payment qr', 'refund qr'
+    ],
+    severity: 'HIGH',
+    title: 'QR Code / UPI Collect Manipulation',
+    explanation: 'Scammer tricks victims into scanning a payment QR or entering a UPI PIN claiming it is needed to receive money or a refund.',
+    immediateAction: 'STOP. Scanning a QR code or entering a UPI PIN ONLY sends money — it NEVER receives money.',
+    stepByStepPlaybook: [
+      'Do NOT scan the QR code or enter your UPI PIN.',
+      'Never accept unknown UPI collect requests to receive refunds or OLX payments.',
+      'Report fraudulent UPI handles on 1930.',
+    ],
+    officialSourceWarning: 'NPCI UPI Safety Mandate: "UPI PIN is required ONLY for sending money, never for receiving funds."',
   },
 ];
 

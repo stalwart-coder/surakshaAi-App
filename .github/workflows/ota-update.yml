@@ -1,0 +1,38 @@
+name: Expo OTA Update (Layer B)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Target EAS Update branch (preview or production)'
+        required: true
+        default: 'preview'
+        type: choice
+        options:
+          - preview
+          - production
+      message:
+        description: 'Release note for this OTA update'
+        required: true
+        default: 'Compatible UI/JS update'
+
+jobs:
+  publish-ota:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.branch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Publish OTA update
+        env:
+          EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
+        run: eas update --branch "${{ github.event.inputs.branch }}" --message "${{ github.event.inputs.message }}" --non-interactive

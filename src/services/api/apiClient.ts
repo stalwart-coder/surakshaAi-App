@@ -49,6 +49,28 @@ export function isBackendConfigured(): boolean {
   return BACKEND_CANDIDATES.length > 0;
 }
 
+export async function checkBackendHealth(): Promise<boolean> {
+  if (BACKEND_CANDIDATES.length === 0) return false;
+  try {
+    const data = await request('/health', {}, 6000);
+    return data?.status === 'ok';
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchRemoteConfig() {
+  return await request('/config/remote', {}, 8000);
+}
+
+export async function fetchScamIntelligence() {
+  return await request('/intelligence', {}, 10000);
+}
+
+export async function refreshScamIntelligence() {
+  return await request('/intelligence/refresh', { method: 'POST' }, 15000);
+}
+
 export function getBackendBaseUrl(): string {
   return BACKEND_CANDIDATES[0] || '';
 }
@@ -787,5 +809,47 @@ export async function notifyFamilyAlertApi(payload: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+  });
+}
+
+// ==========================================
+// CYBERCRIME COMPLAINT PREPARATION & TRACKING
+// ==========================================
+export async function fetchComplaintsApi() {
+  return await request('/complaints');
+}
+
+export async function prepareComplaintDraftApi(payload: {
+  incidentCategory: string;
+  description: string;
+  suspectContact?: string;
+  suspectUrl?: string;
+  transactionRef?: string;
+  amountInr?: string;
+}) {
+  return await request('/complaints/prepare', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function confirmComplaintPortalApi(id: string, acknowledgementNumber?: string) {
+  return await request(`/complaints/${id}/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ acknowledgementNumber: acknowledgementNumber || null }),
+  });
+}
+
+export async function cancelComplaintDraftApi(id: string) {
+  return await request(`/complaints/${id}/cancel`, { method: 'POST' });
+}
+
+export async function withdrawComplaintApi(id: string, reason?: string) {
+  return await request(`/complaints/${id}/withdraw`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason }),
   });
 }

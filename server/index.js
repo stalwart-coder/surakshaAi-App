@@ -17,6 +17,12 @@ const { analyzeScreenshotImage } = require('./services/imageAnalysisService');
 const { analyzeAudioRecording } = require('./services/audioAnalysisService');
 const { processAssistantQuery } = require('./services/assistantService');
 const { runUnifiedScan } = require('./services/unifiedDetectionService');
+const {
+  getLatestIntelligence,
+  refreshIntelligenceSources,
+  rollbackIntelligenceSnapshot,
+} = require('./services/scamIntelligenceService');
+const { getRemoteConfig } = require('./services/remoteConfigService');
 const jobQueue = require('./services/jobQueue');
 
 const app = express();
@@ -1106,6 +1112,166 @@ app.post('/api/lookup/upi/report', (req, res) => {
     console.error('UPI report error', e);
     res.status(500).json({ error: 'Failed to submit report.' });
   }
+});
+
+// ==========================================
+// 7. REMOTE CONFIGURATION & VERSIONED SCAM INTELLIGENCE
+// ==========================================
+
+app.get('/api/config/remote', (req, res) => {
+  res.json({ success: true, config: getRemoteConfig() });
+});
+
+app.get('/api/intelligence', (req, res) => {
+  res.json({ success: true, intelligence: getLatestIntelligence() });
+});
+
+app.post('/api/intelligence/refresh', async (req, res) => {
+  try {
+    const updated = await refreshIntelligenceSources();
+    res.json({ success: true, intelligence: updated });
+  } catch (e) {
+    res.status(500).json({ error: 'Could not refresh advisory sources right now.' });
+  }
+});
+
+app.post('/api/intelligence/rollback', requireAuth, (req, res) => {
+  const result = rollbackIntelligenceSnapshot();
+  res.json({ success: true, ...result });
+});
+
+// ==========================================
+// 8. EMERGENCY INCIDENT REPORT PREP & SUBMISSION TRACKING
+// ==========================================
+
+app.get('/api/complaints', authenticateToken, (req, res) => {
+  const list = db.getUserComplaints(req.user.id);
+  res.json({ success: true, complaints: list });
+});
+
+app.post('/api/complaints/prepare', authenticateToken, (req, res) => {
+  try {
+    const {
+      incidentCategory,
+      description,
+      suspectContact = '',
+      suspectUrl = '',
+      transactionRef = '',
+      amountInr = '',
+      incidentDateTime = new Date().toISOString(),
+      evidenceIds = [],
+    } = req.body;
+
+    if (!incidentCategory || !description || !String(description).trim()) {
+      return res.status(400).json({ error: 'Incident category and description are required.' });
+    }
+
+    const userEvidence = db
+      .getUserEvidence(req.user.id)
+      .filter((e) => evidenceIds.length === 0 || evidenceIds.includes(e.id));
+
+    const manifest = userEvidence.map((e) => ({
+      id: e.id,
+      caseReferenceId: e.caseReferenceId,
+      title: e.title,
+      type: e.type,
+      sha256Fingerprint: e.sha256Fingerprint,
+      collectedAt: e.createdAt,
+    }));
+
+    const reportText = [
+      'SURAKSHA AI — CYBERCRIME COMPLAINT PREPARATION REPORT',
+      `Incident Category: ${incidentCategory}`,
+      `Incident Time: ${incidentDateTime}`,
+      `Suspect Contact / UPI: ${suspectContact || 'Not provided'}`,
+      `Suspicious URL: ${suspectUrl || 'Not provided'}`,
+      `Transaction / UTR Ref: ${transactionRef || 'Not provided'}${amountInr ? ` (₹${amountInr})` : ''}`,
+      `Summary: ${String(description).trim()}`,
+      `Evidence Items Attached (${manifest.length}):`,
+      ...manifest.map((m) => ` - ${m.caseReferenceId}: ${m.title} [SHA-256: ${m.sha256Fingerprint}]`),
+      'Official Submission Portal: https://cybercrime.gov.in/ | Helpline: 1930',
+    ].join('\n');
+
+    const reportSha256 = crypto.createHash('sha256').update(reportText).digest('hex');
+
+    const draft = db.createComplaintDraft({
+      userId: req.user.id,
+      incidentCategory: String(incidentCategory),
+      description: String(description).trim(),
+      suspectContact: String(suspectContact || '').trim(),
+      suspectUrl: String(suspectUrl || '').trim(),
+      transactionRef: String(transactionRef || '').trim(),
+      amountInr: String(amountInr || '').trim(),
+      incidentDateTime,
+      evidenceManifest: manifest,
+      reportText,
+      reportSha256,
+    });
+
+    res.status(201).json({
+      success: true,
+      draft,
+      officialPortalUrl: 'https://cybercrime.gov.in/',
+      helpline: '1930',
+      note: 'Draft prepared. Official submission requires completing OTP/CAPTCHA verification on cybercrime.gov.in.',
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'Could not prepare complaint report.' });
+  }
+});
+
+app.post('/api/complaints/:id/confirm', authenticateToken, (req, res) => {
+  const { acknowledgementNumber = null } = req.body || {};
+  const ack = acknowledgementNumber ? String(acknowledgementNumber).trim() : null;
+  const status = ack ? 'SUBMITTED_WITH_ACK' : 'AWAITING_PORTAL_SUBMISSION';
+  const updated = db.updateComplaint(req.params.id, req.user.id, {
+    status,
+    acknowledgementNumber: ack,
+    portalConfirmedAt: new Date().toISOString(),
+  });
+  if (!updated) return res.status(404).json({ error: 'Complaint draft not found.' });
+  res.json({ success: true, complaint: updated });
+});
+
+app.post('/api/complaints/:id/cancel', authenticateToken, (req, res) => {
+  const updated = db.updateComplaint(req.params.id, req.user.id, {
+    status: 'DRAFT_CANCELLED',
+    cancelledAt: new Date().toISOString(),
+  });
+  if (!updated) return res.status(404).json({ error: 'Complaint draft not found.' });
+  res.json({
+    success: true,
+    complaint: updated,
+    message: 'Draft cancelled. This report was never submitted to any authority.',
+  });
+});
+
+app.post('/api/complaints/:id/withdraw', authenticateToken, (req, res) => {
+  const { reason = 'Correction or withdrawal requested by user' } = req.body || {};
+  const existing = db.getUserComplaints(req.user.id).find((c) => c.id === req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Complaint record not found.' });
+
+  const withdrawalText = [
+    'CYBERCRIME COMPLAINT WITHDRAWAL / CORRECTION REQUEST',
+    `Acknowledgement / Reference Number: ${existing.acknowledgementNumber || existing.id}`,
+    `Original Incident Category: ${existing.incidentCategory}`,
+    `Reason: ${String(reason).trim()}`,
+    'Submit via https://cybercrime.gov.in/ (Track / Update Complaint) or call 1930. Authority confirmation is required.',
+  ].join('\n');
+
+  const updated = db.updateComplaint(req.params.id, req.user.id, {
+    status: 'WITHDRAWAL_REQUEST_GENERATED',
+    withdrawalReason: String(reason).trim(),
+    withdrawalText,
+    withdrawalRequestedAt: new Date().toISOString(),
+  });
+
+  res.json({
+    success: true,
+    complaint: updated,
+    officialPortalUrl: 'https://cybercrime.gov.in/',
+    note: 'Withdrawal request prepared. Authority confirmation on cybercrime.gov.in is required to finalize withdrawal.',
+  });
 });
 
 // Global Multer / Express Error Handler

@@ -17,7 +17,7 @@ export const SCAM_RULES: ScamKeywordRule[] = [
     weight: 95,
     tactics: ['Authority', 'Fear', 'Isolation', 'Urgency'],
     patterns: [
-      /(digital\s*arrest|cyber\s*police|cbi|dcp|delhi\s*police|mumbai\s*police|trai|customs|narcotics|ed\s*office|court\s*warrant|supreme\s*court)/i,
+      /(digital\s*arrest|cyber\s*police|police\s*department|police\s*se\s*bol|cbi|dcp|delhi\s*police|mumbai\s*police|trai|customs|narcotics|ed\s*office|court\s*warrant|supreme\s*court)/i,
       /(call\s*disconnect\s*mat\s*karna|video\s*call\s*par\s*statement|skype|don'?t\s*hang\s*up|kisi\s*ko\s*mat\s*batana|secret\s*investigation)/i,
       /(aadhaar.*illegal|sim\s*block.*crime|drugs.*parcel|taiwan\s*courier|money\s*laundering)/i
     ],
@@ -41,8 +41,8 @@ export const SCAM_RULES: ScamKeywordRule[] = [
     weight: 90,
     tactics: ['Urgency', 'Fear', 'Authority'],
     patterns: [
-      /(account\s*(bandh|block|suspend|freeze|deactivate|expire)|yono.*block|debit\s*card\s*block)/i,
-      /(turant|immediately|aaj\s*hi|within\s*24\s*hours|24\s*ghante|urgent\s*kyc|kyc\s*update\s*karo)/i,
+      /(account\s*(bandh|block|suspend|freeze|deactivate|expire)|sim\s*(block|deactivate|band)|yono.*block|debit\s*card\s*block)/i,
+      /(turant|immediately|aaj\s*hi|within\s*24\s*hours|24\s*ghante|urgent\s*kyc|kyc\s*(update|expire)|details\s*share|otp\s*(bataiye|bataye|share|dijiye|send))/i,
       /(તમારું.*(બંધ|એકાઉન્ટ|બ્લોક)|તાત્કાલિક|તરત\s*જ.*(કેવાયસી|kyc))/i,
       /(बैंक\s*खाता|बंद\s*हो\s*जाएगा|तुरंत.*(अपडेट|क्लिक)|ব্যাংক\s*অ্যাকাউন্ট|ব্লক|வங்கி\s*கணக்கு|முடக்கப்படும்)/i,
       /(apk|sbi-.*\.site|pnb-.*\.top|hdfc-.*\.xyz|\.apk|tinyurl|bit\.ly)/i
@@ -138,13 +138,45 @@ export const SCAM_RULES: ScamKeywordRule[] = [
     tactics: ['Greed', 'Urgency'],
     patterns: [
       /(earn\s*₹?\d+\s*daily|part\s*time\s*job|work\s*from\s*home|like\s*youtube\s*videos|hotel\s*review|telegram\s*group|prepaid\s*task)/i,
-      /(daily\s*income|guaranteed\s*return|crypto\s*bonus|deposit\s*₹?\d+\s*get\s*₹?\d+|vip\s*trading)/i
+      /(daily\s*income|guaranteed\s*return|crypto\s*bonus|deposit\s*₹?\d+\s*get\s*₹?\d+|vip\s*trading|loan\s*processing\s*fee|instant\s*loan.*fee)/i
     ],
     reasons: [
       {
         title: 'Unrealistic Guaranteed Earnings',
         description: 'Promises high daily income for basic tasks (liking videos) before demanding upfront prepaid deposits.',
         severity: 'WARNING',
+        indicatorType: 'FINANCIAL'
+      }
+    ]
+  },
+  {
+    category: 'Remote Access / Screen-Share Scam',
+    weight: 92,
+    tactics: ['Urgency', 'Authority'],
+    patterns: [
+      /(anydesk|teamviewer|quicksupport|rustdesk|screen\s*share|access\s*de\s*dijiye|remote\s*access)/i
+    ],
+    reasons: [
+      {
+        title: 'Remote Screen-Sharing Solicitation',
+        description: 'Scammers ask victims to install AnyDesk or TeamViewer to steal OTPs and control banking apps.',
+        severity: 'DANGER',
+        indicatorType: 'IMPERSONATION'
+      }
+    ]
+  },
+  {
+    category: 'QR Code / UPI Receive Manipulation',
+    weight: 88,
+    tactics: ['Greed', 'Urgency'],
+    patterns: [
+      /(qr\s*code\s*scan\s*karo|scan\s*qr.*receive|payment\s*receive\s*ho\s*jayegi|upi\s*pin.*receive|refund\s*qr)/i
+    ],
+    reasons: [
+      {
+        title: 'Deceptive QR / UPI Receive Claim',
+        description: 'Scanning a QR code or entering a UPI PIN ONLY sends money — it is never required to receive money.',
+        severity: 'DANGER',
         indicatorType: 'FINANCIAL'
       }
     ]

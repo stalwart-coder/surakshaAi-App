@@ -14,11 +14,12 @@ import {
   SafeAreaView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { sendAssistantMessage, fetchAssistantHistory, clearAssistantHistory } from '../services/api/apiClient';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING, TOUCH_TARGET } from '../theme/tokens';
-import { confirmAction } from '../utils/alerts';
+import { confirmAction, showAlert } from '../utils/alerts';
 
 interface ChatMessage {
   id: string;
@@ -52,6 +53,7 @@ export const AssistantScreen: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [lastUserQuery, setLastUserQuery] = useState<string | null>(null);
   const flatListRef = useRef<FlatList>(null);
 
   useEffect(() => {
@@ -85,7 +87,8 @@ export const AssistantScreen: React.FC = () => {
   }, [messages, isTyping]);
 
   const handleSend = async (userQuery: string) => {
-    if (!userQuery.trim()) return;
+    if (!userQuery.trim() || isTyping) return;
+    setLastUserQuery(userQuery.trim());
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -213,9 +216,30 @@ export const AssistantScreen: React.FC = () => {
           </TouchableOpacity>
         )}
 
-        <Text style={[TYPOGRAPHY.caption, { color: isUser ? '#d1fae5' : colors.textMuted, marginTop: 4, textAlign: 'right' }]}>
-          {msg.timestamp}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
+          {!isUser ? (
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <TouchableOpacity
+                onPress={async () => {
+                  await Clipboard.setStringAsync(msg.text);
+                  showAlert('Copied', 'Response copied to clipboard.');
+                }}
+              >
+                <Text style={[TYPOGRAPHY.caption, { color: colors.primary }]}>Copy</Text>
+              </TouchableOpacity>
+              {lastUserQuery ? (
+                <TouchableOpacity onPress={() => handleSend(lastUserQuery)}>
+                  <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Retry</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : (
+            <View />
+          )}
+          <Text style={[TYPOGRAPHY.caption, { color: isUser ? '#d1fae5' : colors.textMuted, textAlign: 'right' }]}>
+            {msg.timestamp}
+          </Text>
+        </View>
       </View>
     );
   };
@@ -234,9 +258,9 @@ export const AssistantScreen: React.FC = () => {
               <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
             </View>
             <View>
-              <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>AI Safety Assistant</Text>
+              <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>SURAKSHA AI Assistant</Text>
               <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, marginTop: 2 }]}>
-                Guidance is informational. Dial 1930 for official emergency help.
+                Official security guide. Dial 1930 for cyber fraud emergencies.
               </Text>
             </View>
           </View>

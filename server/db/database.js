@@ -27,6 +27,7 @@ const initialSchema = {
   family_members: [],
   family_alerts: [],
   otp_codes: [],
+  complaints: [],
 };
 
 class Database {
@@ -528,6 +529,38 @@ class Database {
     this.data.otp_codes = this.data.otp_codes.filter((o) => o.phone !== phone);
     this.save();
     return { valid: true };
+  }
+
+  // --- Cybercrime Complaint Drafts & Lifecycle ---
+  createComplaintDraft(payload) {
+    if (!this.data.complaints) this.data.complaints = [];
+    const draft = {
+      id: `cmp_${crypto.randomBytes(8).toString('hex')}`,
+      ...payload,
+      status: 'DRAFT_READY',
+      acknowledgementNumber: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    this.data.complaints.push(draft);
+    this.save();
+    return draft;
+  }
+
+  getUserComplaints(userId) {
+    if (!this.data.complaints) return [];
+    return this.data.complaints
+      .filter((c) => c.userId === userId)
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  }
+
+  updateComplaint(id, userId, updates) {
+    if (!this.data.complaints) return null;
+    const item = this.data.complaints.find((c) => c.id === id && c.userId === userId);
+    if (!item) return null;
+    Object.assign(item, updates, { updatedAt: new Date().toISOString() });
+    this.save();
+    return item;
   }
 }
 

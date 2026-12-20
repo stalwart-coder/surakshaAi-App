@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
-  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,7 +14,11 @@ import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING } from '../theme/tokens';
 import { ScanType, SecurityAlert } from '../types/security';
-import { isNotificationAccessGranted } from '../services/native/notificationListenerModule';
+import {
+  getRealProtectionSnapshot,
+  ProtectionSnapshot,
+  subscribeProtectionRefresh,
+} from '../services/monitoring/protectionStatusService';
 import {
   SecurityStatusBanner,
   SectionHeader,
@@ -66,32 +69,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const { alerts, protectionActive, dailyStats } = useSecurity();
   const { colors } = useTheme();
 
-  const [notifPermissionGranted, setNotifPermissionGranted] = useState<boolean>(
-    Platform.OS !== 'android'
-  );
+  const [snapshot, setSnapshot] = useState<ProtectionSnapshot | null>(null);
   const [checklistModalOpen, setChecklistModalOpen] = useState(false);
   const [checkedItems, setCheckedItems] = useState<number[]>([]);
   const [tipIndex, setTipIndex] = useState(0);
 
+  const refreshProtection = useCallback(() => {
+    getRealProtectionSnapshot().then(setSnapshot).catch(() => {});
+  }, []);
+
   useEffect(() => {
-    let mounted = true;
-    const checkPermission = async () => {
-      try {
-        const granted = await isNotificationAccessGranted();
-        if (mounted) {
-          setNotifPermissionGranted(Platform.OS === 'android' ? granted : true);
-        }
-      } catch {
-        if (mounted) {
-          setNotifPermissionGranted(Platform.OS !== 'android');
-        }
-      }
-    };
-    checkPermission();
-    return () => {
-      mounted = false;
-    };
-  }, [protectionActive]);
+    refreshProtection();
+    return subscribeProtectionRefresh(refreshProtection);
+  }, [refreshProtection, protectionActive]);
 
   const toggleChecklistItem = (index: number) => {
     setCheckedItems((prev) =>
@@ -100,8 +90,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   const isHighRiskCheck = checkedItems.length >= 2;
-  const androidPermissionMissing = Platform.OS === 'android' && !notifPermissionGranted;
-  const protectionReady = protectionActive && !androidPermissionMissing;
+  const androidPermissionMissing = snapshot?.state === 'PERMISSION_REQUIRED';
+  const protectionReady = snapshot?.state === 'ACTIVE_OPERATING';
 
   const recentAlerts = alerts.slice(0, 3);
 
@@ -121,13 +111,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         isActive={protectionReady}
         permissionMissing={androidPermissionMissing}
         subtitle={
-          androidPermissionMissing
-            ? 'Notification access is off. Enable it to screen incoming WhatsApp and SMS alerts automatically.'
-            : protectionActive
-              ? 'On-device scam analysis is enabled for incoming alerts and manual scans.'
-              : 'Automatic monitoring is paused. You can still scan messages, links, and images manually.'
+          snapshot?.description ||
+          'Checking device protection status...'
         }
-        actionLabel={androidPermissionMissing || !protectionActive ? 'Review settings' : undefined}
+        actionLabel={!protectionReady ? 'Review protection' : undefined}
         onAction={onOpenAutoProtection}
       />
 

@@ -37,8 +37,24 @@ setInterval(() => {
 
 class StorageEngine {
   constructor() {
-    this.allowedImageMimes = ['image/jpeg', 'image/png', 'image/webp'];
-    this.allowedAudioMimes = ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/ogg'];
+    this.allowedImageMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    this.allowedAudioMimes = [
+      'audio/mpeg',
+      'audio/mp3',
+      'audio/wav',
+      'audio/wave',
+      'audio/x-wav',
+      'audio/mp4',
+      'audio/x-m4a',
+      'audio/m4a',
+      'audio/ogg',
+      'audio/opus',
+      'audio/aac',
+      'audio/webm',
+      'audio/flac',
+      'audio/3gpp',
+      'application/octet-stream',
+    ];
   }
 
   validateFile(file, type) {
@@ -54,11 +70,12 @@ class StorageEngine {
         return { valid: false, error: 'Image exceeds maximum 10MB upload limit.' };
       }
     } else if (type === 'AUDIO') {
-      if (!this.allowedAudioMimes.includes(file.mimetype) && !file.originalname.match(/\.(mp3|wav|m4a|ogg)$/i)) {
-        return { valid: false, error: 'Unsupported audio format. Allowed: MP3, WAV, M4A, OGG.' };
+      const cleanMime = (file.mimetype || '').toLowerCase().split(';')[0].trim();
+      if (!this.allowedAudioMimes.includes(cleanMime) && !file.originalname.match(/\.(mp3|wav|m4a|ogg|aac|webm|flac|opus|3gp)$/i)) {
+        return { valid: false, error: 'Unsupported audio format. Allowed: MP3, WAV, M4A, AAC, OGG, FLAC.' };
       }
-      if (file.size > 25 * 1024 * 1024) {
-        return { valid: false, error: 'Audio recording exceeds maximum 25MB upload limit.' };
+      if (file.size > 50 * 1024 * 1024) {
+        return { valid: false, error: 'Audio recording exceeds maximum 50MB upload limit.' };
       }
     }
 

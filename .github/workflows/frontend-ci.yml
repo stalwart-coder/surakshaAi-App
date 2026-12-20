@@ -1,0 +1,27 @@
+name: Frontend Validation
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'src/**'
+      - 'App.tsx'
+      - 'app.json'
+      - 'package.json'
+  pull_request:
+    branches: [master]
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Verify no backend secrets in frontend code
+        run: |
+          ! grep -rnE "GEMINI_API_KEY|ASSEMBLYAI_API_KEY|OPENAI_API_KEY|JWT_SECRET|GOOGLE_SAFE_BROWSING_KEY" src/ App.tsx

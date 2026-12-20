@@ -40,6 +40,7 @@ import {
   startCallGuard,
   stopCallGuard,
   isCallGuardActive,
+  checkMicrophonePermission,
   CallGuardStatus,
 } from '../services/audio/callGuardService';
 
@@ -106,6 +107,21 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
   // Live Call Guard state
   const [liveGuardStatus, setLiveGuardStatus] = useState<CallGuardStatus>('IDLE');
   const [liveTranscript, setLiveTranscript] = useState('');
+  const [liveAnalysis, setLiveAnalysis] = useState<AnalysisResult | null>(null);
+  const [lastAnalysisAt, setLastAnalysisAt] = useState<string | null>(null);
+  const [liveGuardError, setLiveGuardError] = useState<string | null>(null);
+  const [micPermission, setMicPermission] = useState<boolean | null>(null);
+  const [isTogglingGuard, setIsTogglingGuard] = useState(false);
+
+  // Release microphone whenever leaving ScanScreen
+  useEffect(() => {
+    checkMicrophonePermission().then(setMicPermission).catch(() => {});
+    return () => {
+      if (isCallGuardActive()) {
+        stopCallGuard().catch(() => {});
+      }
+    };
+  }, []);
 
   // Sync initialType and initialQuery when navigating with pre-filled parameters
   useEffect(() => {
@@ -295,9 +311,13 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
     }
   };
 
-  // Pick real audio file
+  // Pick real audio file (ensures Live Call Guard is stopped first so sessions never collide)
   const handlePickAudioFile = async () => {
     try {
+      if (isCallGuardActive()) {
+        await stopCallGuard();
+        setLiveGuardStatus('STOPPED');
+      }
       const result = await DocumentPicker.getDocumentAsync({
         type: ['audio/*', 'audio/mpeg', 'audio/wav', 'audio/x-m4a', 'audio/ogg', 'audio/aac'],
         copyToCacheDirectory: true,
@@ -428,24 +448,45 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
     }
   };
 
-  // Toggle Live Microphone Guard
+  // Toggle Live Microphone Guard (guarded against duplicate taps)
   const toggleLiveGuard = async () => {
-    if (isCallGuardActive()) {
-      await stopCallGuard();
-      setLiveGuardStatus('STOPPED');
-    } else {
-      const started = await startCallGuard({
-        onStatusChange: (status) => setLiveGuardStatus(status),
-        onTranscript: (t) => setLiveTranscript(t),
-        onThreatDetected: (_alert, res) => {
-          onScanComplete(res);
-        },
-        onError: (err) => {
-          Alert.alert('Call Guard', err);
+    if (isTogglingGuard) return;
+    setIsTogglingGuard(true);
+    try {
+      if (isCallGuardActive()) {
+        await stopCallGuard();
+        setLiveGuardStatus('STOPPED');
+      } else {
+        setLiveGuardError(null);
+        const started = await startCallGuard({
+          onStatusChange: (status) => setLiveGuardStatus(status),
+          onTranscript: (t) => setLiveTranscript(t),
+          onAnalysisResult: (res) => {
+            setLiveAnalysis(res);
+            setLastAnalysisAt(
+              new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+            );
+            setLiveGuardError(null);
+          },
+          onThreatDetected: (_alert, res) => {
+            setLiveAnalysis(res);
+            setLastAnalysisAt(
+              new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+            );
+            onScanComplete(res);
+          },
+          onError: (err) => {
+            setLiveGuardError(err);
+          },
+        });
+        const granted = await checkMicrophonePermission();
+        setMicPermission(granted);
+        if (!started) {
           setLiveGuardStatus('ERROR');
-        },
-      });
-      if (started) setLiveGuardStatus('ACTIVE');
+        }
+      }
+    } finally {
+      setIsTogglingGuard(false);
     }
   };
 
@@ -808,49 +849,116 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
             style={[
               styles.liveGuardBox,
               {
-                backgroundColor: liveGuardStatus === 'ACTIVE' ? colors.dangerSoft : colors.surface,
-                borderColor: liveGuardStatus === 'ACTIVE' ? colors.dangerBorder : colors.border,
+                backgroundColor:
+                  liveGuardStatus === 'ACTIVE' || liveGuardStatus === 'ANALYZING'
+                    ? colors.dangerSoft
+                    : colors.surface,
+                borderColor:
+                  liveGuardStatus === 'ACTIVE' || liveGuardStatus === 'ANALYZING'
+                    ? colors.dangerBorder
+                    : colors.border,
               },
             ]}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Ionicons
-                name={liveGuardStatus === 'ACTIVE' ? 'mic' : 'mic-outline'}
+                name={
+                  liveGuardStatus === 'ACTIVE' || liveGuardStatus === 'ANALYZING'
+                    ? 'mic'
+                    : 'mic-outline'
+                }
                 size={22}
-                color={liveGuardStatus === 'ACTIVE' ? colors.danger : colors.textSecondary}
+                color={
+                  liveGuardStatus === 'ACTIVE' || liveGuardStatus === 'ANALYZING'
+                    ? colors.danger
+                    : colors.textSecondary
+                }
               />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.liveGuardHeading, { color: colors.text }]}>Live Call Guard</Text>
                 <Text style={[styles.liveGuardSub, { color: colors.textSecondary }]}>
-                  {liveGuardStatus === 'ACTIVE'
-                    ? 'Listening in short clips for scam cues...'
-                    : 'Put an unknown call on speakerphone to monitor.'}
+                  {liveGuardStatus === 'ANALYZING'
+                    ? 'Transcribing & checking latest 8s speech clip...'
+                    : liveGuardStatus === 'ACTIVE'
+                    ? 'Recording 8s foreground clip (speakerphone required)...'
+                    : liveGuardStatus === 'STARTING'
+                    ? 'Preparing microphone session...'
+                    : 'Put an unknown call on speakerphone to monitor spoken cues.'}
                 </Text>
               </View>
             </View>
 
+            <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 6 }]}>
+              Microphone: {micPermission === true ? 'Granted' : micPermission === false ? 'Permission required' : 'Checking'} · Status: {liveGuardStatus}
+              {lastAnalysisAt ? ` · Last analysed: ${lastAnalysisAt}` : ''}
+            </Text>
+
+            {liveGuardError ? (
+              <View style={{ marginTop: 8, padding: 8, borderRadius: RADIUS.md, backgroundColor: colors.dangerSoft }}>
+                <Text style={[TYPOGRAPHY.caption, { color: colors.danger }]}>{liveGuardError}</Text>
+              </View>
+            ) : null}
+
             {liveTranscript ? (
-              <Text style={[styles.transcriptSnippet, { color: colors.textMuted }]} numberOfLines={2}>
-                "{liveTranscript}"
+              <Text style={[styles.transcriptSnippet, { color: colors.text, marginTop: 8 }]} numberOfLines={3}>
+                Transcript: "{liveTranscript}"
               </Text>
+            ) : null}
+
+            {liveAnalysis ? (
+              <View
+                style={{
+                  marginTop: 8,
+                  padding: 8,
+                  borderRadius: RADIUS.md,
+                  borderWidth: 1,
+                  borderColor: liveAnalysis.isScam ? colors.dangerBorder : colors.border,
+                  backgroundColor: colors.card,
+                }}
+              >
+                <Text
+                  style={[
+                    TYPOGRAPHY.caption,
+                    { color: liveAnalysis.isScam ? colors.danger : colors.success, fontWeight: '700' },
+                  ]}
+                >
+                  Latest check: {liveAnalysis.riskLevel} ({liveAnalysis.riskScore}%) — {liveAnalysis.scamCategory}
+                </Text>
+                <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, marginTop: 2 }]} numberOfLines={2}>
+                  {liveAnalysis.immediateAction}
+                </Text>
+              </View>
             ) : null}
 
             <TouchableOpacity
               onPress={toggleLiveGuard}
+              disabled={isTogglingGuard}
               activeOpacity={0.85}
               style={[
                 styles.liveGuardToggleBtn,
-                { backgroundColor: liveGuardStatus === 'ACTIVE' ? colors.danger : colors.primary },
+                {
+                  backgroundColor:
+                    liveGuardStatus === 'ACTIVE' || liveGuardStatus === 'ANALYZING' || liveGuardStatus === 'STARTING'
+                      ? colors.danger
+                      : colors.primary,
+                  opacity: isTogglingGuard ? 0.6 : 1,
+                },
               ]}
             >
               <Ionicons
-                name={liveGuardStatus === 'ACTIVE' ? 'stop-circle-outline' : 'shield-checkmark-outline'}
+                name={
+                  liveGuardStatus === 'ACTIVE' || liveGuardStatus === 'ANALYZING' || liveGuardStatus === 'STARTING'
+                    ? 'stop-circle-outline'
+                    : 'shield-checkmark-outline'
+                }
                 size={16}
                 color="#ffffff"
                 style={{ marginRight: 6 }}
               />
               <Text style={styles.actionBtnText}>
-                {liveGuardStatus === 'ACTIVE' ? 'Stop Call Guard' : 'Start Call Guard'}
+                {liveGuardStatus === 'ACTIVE' || liveGuardStatus === 'ANALYZING' || liveGuardStatus === 'STARTING'
+                  ? 'Stop Call Guard'
+                  : 'Start Call Guard'}
               </Text>
             </TouchableOpacity>
           </View>

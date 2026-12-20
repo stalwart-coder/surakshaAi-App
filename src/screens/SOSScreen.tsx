@@ -1,8 +1,39 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking, Alert, Share } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Linking,
+  Alert,
+  Share,
+  TextInput,
+  Modal,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeContext';
-import { RADIUS, SPACING, TOUCH_TARGET } from '../theme/tokens';
+import { RADIUS, SPACING } from '../theme/tokens';
+import {
+  prepareComplaintDraftApi,
+  confirmComplaintPortalApi,
+  cancelComplaintDraftApi,
+  withdrawComplaintApi,
+} from '../services/api/apiClient';
+import { confirmAction, showAlert } from '../utils/alerts';
+
+const INCIDENT_CATEGORIES = [
+  'Financial / Bank Fraud',
+  'UPI / QR Fraud',
+  'Digital Arrest / Suspicious Call',
+  'Phishing Link',
+  'Account / Social Media Takeover',
+  'Identity Theft',
+  'Online Shopping Fraud',
+  'Malicious APK / Malware',
+  'Investment / Job Fraud',
+  'Other Cybercrime',
+];
 
 const BANK_FREEZE_DIRECTORY = [
   { bank: 'State Bank of India (SBI)', dial: '1800111109', sms: 'BLOCK XXXX to 567676', code: 'SBI' },
@@ -69,6 +100,70 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const [selectedScenario, setSelectedScenario] = useState(SCENARIOS[0]);
   const [checkedIndices, setCheckedIndices] = useState<number[]>([]);
   const [selectedBank, setSelectedBank] = useState<typeof BANK_FREEZE_DIRECTORY[0] | null>(null);
+  const [prepCategory, setPrepCategory] = useState(INCIDENT_CATEGORIES[0]);
+  const [prepDescription, setPrepDescription] = useState('');
+  const [prepContact, setPrepContact] = useState('');
+  const [prepUtr, setPrepUtr] = useState('');
+  const [prepAmount, setPrepAmount] = useState('');
+  const [activeDraft, setActiveDraft] = useState<any>(null);
+  const [ackInput, setAckInput] = useState('');
+  const [isPreparing, setIsPreparing] = useState(false);
+
+  const handlePrepareComplaint = async () => {
+    if (!prepDescription.trim()) {
+      showAlert('Details Needed', 'Briefly describe what happened before preparing your report.');
+      return;
+    }
+    setIsPreparing(true);
+    try {
+      const res = await prepareComplaintDraftApi({
+        incidentCategory: prepCategory,
+        description: prepDescription.trim(),
+        suspectContact: prepContact.trim(),
+        transactionRef: prepUtr.trim(),
+        amountInr: prepAmount.trim(),
+      });
+      setActiveDraft(res.draft);
+    } catch (e: any) {
+      showAlert('Offline Report Prep', e?.message || 'Could not reach server. Share your notes directly on cybercrime.gov.in or call 1930.');
+    } finally {
+      setIsPreparing(false);
+    }
+  };
+
+  const handleConfirmPortalSubmission = () => {
+    if (!activeDraft) return;
+    confirmAction(
+      'Open Official Portal?',
+      'Official reporting on cybercrime.gov.in requires your OTP & CAPTCHA verification. SURAKSHA AI will never submit without your confirmation.',
+      async () => {
+        try {
+          const updated = await confirmComplaintPortalApi(activeDraft.id, ackInput.trim() || undefined);
+          setActiveDraft(updated.complaint);
+          Linking.openURL('https://cybercrime.gov.in/').catch(() => {});
+        } catch {}
+      },
+      'Open cybercrime.gov.in'
+    );
+  };
+
+  const handleCancelDraft = async () => {
+    if (!activeDraft) return;
+    try {
+      const res = await cancelComplaintDraftApi(activeDraft.id);
+      setActiveDraft(res.complaint);
+      showAlert('Draft Cancelled', 'This draft was cancelled and was never submitted to any authority.');
+    } catch {}
+  };
+
+  const handleWithdrawRequest = async () => {
+    if (!activeDraft) return;
+    try {
+      const res = await withdrawComplaintApi(activeDraft.id, 'User requested correction or withdrawal');
+      setActiveDraft(res.complaint);
+      Linking.openURL('https://cybercrime.gov.in/').catch(() => {});
+    } catch {}
+  };
 
   const toggleCheck = (idx: number) => {
     if (checkedIndices.includes(idx)) {
@@ -144,6 +239,26 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
         <View style={styles.callActionCircle}>
           <Ionicons name="arrow-forward" size={18} color="#ffffff" />
         </View>
+      </TouchableOpacity>
+
+      {/* Official cybercrime.gov.in Portal Direct Button */}
+      <TouchableOpacity
+        onPress={() => Linking.openURL('https://cybercrime.gov.in/').catch(() => {})}
+        activeOpacity={0.85}
+        style={[styles.familyBroadcastCard, { backgroundColor: colors.card, borderColor: colors.primary }]}
+      >
+        <View style={[styles.broadcastIconBox, { backgroundColor: colors.primary }]}>
+          <Ionicons name="globe-outline" size={20} color="#ffffff" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.broadcastTitle, { color: colors.text }]}>
+            Open Official Portal (cybercrime.gov.in)
+          </Text>
+          <Text style={[styles.broadcastDesc, { color: colors.textMuted }]}>
+            Ministry of Home Affairs official reporting &amp; acknowledgement tracking
+          </Text>
+        </View>
+        <Ionicons name="open-outline" size={16} color={colors.primary} />
       </TouchableOpacity>
 
       {/* 1-Tap Family Emergency Alert Broadcast */}
@@ -306,6 +421,138 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             );
           })}
         </View>
+      </View>
+
+      {/* Structured Incident Complaint Preparation & Portal Workflow */}
+      <View
+        style={[
+          styles.guidanceCard,
+          { backgroundColor: colors.card, borderColor: colors.border, marginTop: SPACING.md },
+        ]}
+      >
+        <Text style={[styles.sectionHeading, { color: colors.text }]}>
+          Prepare Cybercrime Report (One-Confirmation)
+        </Text>
+        <Text style={[styles.sectionSubHeading, { color: colors.textMuted, marginBottom: 8 }]}>
+          Generates a SHA-256 hashed dossier from your Evidence Vault. Official filing happens only on cybercrime.gov.in with your OTP/CAPTCHA.
+        </Text>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+          {INCIDENT_CATEGORIES.map((cat) => {
+            const active = prepCategory === cat;
+            return (
+              <TouchableOpacity
+                key={cat}
+                onPress={() => setPrepCategory(cat)}
+                style={[
+                  styles.scenarioPill,
+                  {
+                    marginRight: 6,
+                    backgroundColor: active ? colors.primarySoft : colors.surface,
+                    borderColor: active ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Text style={{ fontSize: 11, color: active ? colors.primary : colors.textSecondary, fontWeight: active ? '700' : '500' }}>
+                  {cat}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        <TextInput
+          value={prepContact}
+          onChangeText={setPrepContact}
+          placeholder="Suspect phone / UPI ID / URL (optional)"
+          placeholderTextColor={colors.inputPlaceholder}
+          style={{ borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.md, padding: 10, color: colors.text, marginBottom: 8, backgroundColor: colors.surface }}
+        />
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+          <TextInput
+            value={prepUtr}
+            onChangeText={setPrepUtr}
+            placeholder="UTR / Bank Ref (optional)"
+            placeholderTextColor={colors.inputPlaceholder}
+            style={{ flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.md, padding: 10, color: colors.text, backgroundColor: colors.surface }}
+          />
+          <TextInput
+            value={prepAmount}
+            onChangeText={setPrepAmount}
+            placeholder="Amount ₹"
+            keyboardType="numeric"
+            placeholderTextColor={colors.inputPlaceholder}
+            style={{ width: 100, borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.md, padding: 10, color: colors.text, backgroundColor: colors.surface }}
+          />
+        </View>
+        <TextInput
+          value={prepDescription}
+          onChangeText={setPrepDescription}
+          placeholder="Describe the incident briefly..."
+          placeholderTextColor={colors.inputPlaceholder}
+          multiline
+          style={{ minHeight: 68, borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.md, padding: 10, color: colors.text, marginBottom: 10, backgroundColor: colors.surface, textAlignVertical: 'top' }}
+        />
+
+        <TouchableOpacity
+          onPress={handlePrepareComplaint}
+          disabled={isPreparing}
+          style={{ backgroundColor: colors.primary, paddingVertical: 12, borderRadius: RADIUS.md, alignItems: 'center' }}
+        >
+          <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>
+            {isPreparing ? 'Preparing Dossier...' : 'Prepare Complaint & Evidence Manifest'}
+          </Text>
+        </TouchableOpacity>
+
+        {activeDraft && (
+          <View style={{ marginTop: 12, padding: 10, borderRadius: RADIUS.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
+              Status: {activeDraft.status} ({activeDraft.id})
+            </Text>
+            <Text style={{ fontSize: 10, color: colors.textMuted, marginTop: 2 }}>
+              SHA-256: {activeDraft.reportSha256}
+            </Text>
+            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 6 }}>
+              {activeDraft.reportText}
+            </Text>
+
+            {activeDraft.status !== 'DRAFT_CANCELLED' && (
+              <View style={{ marginTop: 10, gap: 8 }}>
+                <TextInput
+                  value={ackInput}
+                  onChangeText={setAckInput}
+                  placeholder="Enter official acknowledgement no. (after filing)"
+                  placeholderTextColor={colors.inputPlaceholder}
+                  style={{ borderWidth: 1, borderColor: colors.border, borderRadius: RADIUS.md, padding: 8, color: colors.text, backgroundColor: colors.card }}
+                />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity
+                    onPress={handleConfirmPortalSubmission}
+                    style={{ flex: 1, backgroundColor: colors.primary, paddingVertical: 9, borderRadius: RADIUS.md, alignItems: 'center' }}
+                  >
+                    <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Confirm &amp; Open Portal</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handleCancelDraft}
+                    style={{ paddingHorizontal: 12, paddingVertical: 9, borderRadius: RADIUS.md, borderWidth: 1, borderColor: colors.dangerBorder }}
+                  >
+                    <Text style={{ color: colors.danger, fontSize: 11, fontWeight: '700' }}>Cancel Draft</Text>
+                  </TouchableOpacity>
+                </View>
+                {(activeDraft.status === 'SUBMITTED_WITH_ACK' || activeDraft.status === 'AWAITING_PORTAL_SUBMISSION') && (
+                  <TouchableOpacity
+                    onPress={handleWithdrawRequest}
+                    style={{ paddingVertical: 8, borderRadius: RADIUS.md, borderWidth: 1, borderColor: colors.border, alignItems: 'center' }}
+                  >
+                    <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600' }}>
+                      Generate Withdrawal / Correction Request
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+          </View>
+        )}
       </View>
     </ScrollView>
   );

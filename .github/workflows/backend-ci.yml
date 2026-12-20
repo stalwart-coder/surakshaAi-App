@@ -1,0 +1,44 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'server/**'
+      - 'package.json'
+  pull_request:
+    branches: [master]
+    paths:
+      - 'server/**'
+
+jobs:
+  backend-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --omit=dev
+      - name: Syntax check backend modules
+        run: |
+          for f in server/*.js server/db/*.js server/services/*.js server/storage/*.js; do
+            node --check "$f"
+          done
+      - name: Smoke test unified detection & assistant KB
+        run: |
+          node -e "
+            const { runUnifiedScan } = require('./server/services/unifiedDetectionService');
+            const { processAssistantQuery } = require('./server/services/assistantService');
+            const { getLatestIntelligence } = require('./server/services/scamIntelligenceService');
+            (async () => {
+              const r = await runUnifiedScan({ type: 'TEXT', payload: { text: 'Apna OTP bataiye warna account block ho jayega.' } });
+              if (!r.isScam) throw new Error('Expected scam detection for OTP coercion');
+              const a = await processAssistantQuery('How to use SURAKSHA AI?');
+              if (a.assistantName !== 'SURAKSHA AI Assistant') throw new Error('Assistant identity mismatch');
+              const intel = getLatestIntelligence();
+              if (!intel.items || intel.items.length === 0) throw new Error('Empty intelligence feed');
+              console.log('Backend CI passed:', r.riskLevel, a.assistantName, intel.version);
+            })();
+          "

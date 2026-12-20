@@ -68,18 +68,18 @@ async function transcribeWithAssemblyAI(audioBuffer, mimeType) {
     method: 'POST',
     headers: {
       authorization: ASSEMBLYAI_API_KEY,
-      'content-type': mimeType || 'audio/mpeg',
-      'transfer-encoding': 'chunked',
+      'content-type': 'application/octet-stream',
     },
     body: audioBuffer,
   });
 
   if (!uploadResponse.ok) {
-    throw new Error(`AssemblyAI upload failed: ${uploadResponse.status}`);
+    const errText = await uploadResponse.text().catch(() => '');
+    throw new Error(`AssemblyAI upload failed (${uploadResponse.status}): ${errText}`);
   }
   const { upload_url } = await uploadResponse.json();
 
-  // Step 2: Create a transcription request with auto language detection + Indian English preference
+  // Step 2: Create a transcription request with auto language detection & universal-3-5-pro / universal-2
   const transcriptResponse = await fetch('https://api.assemblyai.com/v2/transcript', {
     method: 'POST',
     headers: {
@@ -89,12 +89,13 @@ async function transcribeWithAssemblyAI(audioBuffer, mimeType) {
     body: JSON.stringify({
       audio_url: upload_url,
       language_detection: true,
-      speech_model: 'best',
+      speech_models: ['universal-3-5-pro', 'universal-2'],
     }),
   });
 
   if (!transcriptResponse.ok) {
-    throw new Error(`AssemblyAI transcript creation failed: ${transcriptResponse.status}`);
+    const errText = await transcriptResponse.text().catch(() => '');
+    throw new Error(`AssemblyAI transcript creation failed (${transcriptResponse.status}): ${errText}`);
   }
   const { id: transcriptId } = await transcriptResponse.json();
 
@@ -212,27 +213,28 @@ async function transcribeAudioBuffer(audioBuffer, originalFilename = 'recording.
 
     if (code === 'EMPTY_TRANSCRIPT' || msg.includes('empty')) {
       throw Object.assign(
-        new Error("We couldn't detect any speech in this audio. Try a louder or clearer recording."),
-        { code: 'EMPTY_TRANSCRIPT' }
+        new Error("We couldn't detect clear speech in this recording. Try speaking louder or choosing a clearer audio file."),
+        { code: 'EMPTY_TRANSCRIPT', userMessage: "We couldn't detect clear speech in this recording. Try speaking louder or choosing a clearer audio file." }
       );
     }
     if (msg.includes('timeout')) {
       throw Object.assign(
-        new Error('Transcription timed out. Please try a shorter audio clip (under 5 minutes).'),
-        { code: 'TIMEOUT' }
+        new Error('Audio analysis took too long. Please try a shorter recording (under 5 minutes).'),
+        { code: 'TIMEOUT', userMessage: 'Audio analysis took too long. Please try a shorter recording (under 5 minutes).' }
       );
     }
     if (msg.includes('invalid_input') || msg.includes('format')) {
       throw Object.assign(
-        new Error('Unsupported audio format. Please use MP3, WAV, M4A, or OGG.'),
-        { code: 'UNSUPPORTED_FORMAT' }
+        new Error('This audio format is not supported. Please choose an MP3, WAV, M4A, AAC, OGG, or FLAC file.'),
+        { code: 'UNSUPPORTED_FORMAT', userMessage: 'This audio format is not supported. Please choose an MP3, WAV, M4A, AAC, OGG, or FLAC file.' }
       );
     }
-    // Re-throw STT API errors as user-friendly messages
+    // Re-throw STT API errors as user-friendly messages (no technical jargon)
     console.error('[STT] Transcription error:', err.message);
+    const friendly = "We couldn't analyse this audio right now. Your recording has not been classified. Please try again or use text scanning.";
     throw Object.assign(
-      new Error('Speech-to-text service is temporarily unavailable. Please try again in a moment.'),
-      { code: 'STT_UNAVAILABLE' }
+      new Error(friendly),
+      { code: 'STT_UNAVAILABLE', userMessage: friendly }
     );
   }
 

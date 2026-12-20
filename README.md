@@ -191,3 +191,39 @@ cd android
 - **TypeScript Static Check**: `npm run typecheck`
 - **Backend & AI Integration Verification**: Start `node server/index.js` and verify `/api/health`, authentication guards (`401`/`403`), multilingual scanning across all 8 scam categories & 7 languages, phishing URL rules, Tesseract OCR image upload, audio upload error handling, phone/UPI lookup + reporting, SHA-256 evidence deduplication, Family Circle CRUD, and Gemini Flash assistant chat.
 - **Offline Fallback Test**: Disconnect backend or toggle Airplane Mode and scan suspicious Hindi/English/Gujarati/Bengali/Tamil messages; verify results are tagged as offline heuristic analysis (`offline_heuristic`) and cloud-only services report unavailability honestly.
+
+---
+
+## 10. Cloud-First Update Architecture (Avoid Rebuilding APK for Routine Updates)
+
+SURAKSHA AI separates updates into three independent layers:
+
+| Layer | What Changes | Delivery Mechanism | Requires APK Reinstall? |
+|---|---|---|---|
+| **Layer A — Cloud Backend** | Auth, DB, AI Assistant prompts/KB, Scam Intelligence advisories, OCR/STT providers, Risk rules, Remote Config (`GET /api/config/remote`) | Auto-deploy via `render.yaml` on push to `master` | **No** |
+| **Layer B — Expo OTA (`expo-updates`)** | Compatible React Native UI, screens, navigation, JS bug fixes, scanner UI | `eas update --branch production --message "..."` (or GitHub workflow `ota-update.yml`) | **No** |
+| **Layer C — Native Android** | Kotlin files (`SurakshaNotificationListenerService.kt`, `OnnxScamClassifier.kt`), `AndroidManifest.xml`, native permissions, native packages | `eas build --platform android --profile production` (or `android-release.yml`) | **Yes** |
+
+### Publishing & Rollback for OTA Updates
+```bash
+# 1. Validate TypeScript before publishing
+npm run typecheck
+
+# 2. Publish to preview channel first for validation
+eas update --branch preview --message "Verify UI/JS fix"
+
+# 3. Promote to production channel (runtimeVersion: 1.0.0)
+eas update --branch production --message "Production UI/JS update"
+
+# 4. Roll back a faulty OTA update if needed
+eas update:rollback --branch production
+```
+
+### GitHub CI/CD Workflows (`.github/workflows/`)
+- `backend-ci.yml`: Syntax & detection/assistant smoke checks on backend pushes/PRs.
+- `frontend-ci.yml`: TypeScript check & frontend secret scan on frontend pushes/PRs.
+- `ota-update.yml`: Manual `workflow_dispatch` OTA publisher (requires `EXPO_TOKEN` secret & `EXPO_PUBLIC_API_URL` repo variable).
+- `android-release.yml`: Manual `workflow_dispatch` native EAS APK/AAB builder.
+
+### Production Database Note
+The backend currently persists data to `data/suraksha_db.json`. For durable multi-deploy persistence on Render's free tier, attach a persistent disk or migrate `server/db/database.js` to MongoDB Atlas (`MONGODB_URI`).

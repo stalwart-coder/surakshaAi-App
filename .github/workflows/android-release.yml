@@ -1,0 +1,32 @@
+name: Native Android Release (Layer C)
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'EAS Build profile (production APK or production-aab)'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - preview
+          - production
+          - production-aab
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: eas build --platform android --profile "${{ github.event.inputs.profile }}" --non-interactive

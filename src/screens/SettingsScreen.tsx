@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSecurity } from '../store/securityStore';
@@ -9,6 +9,11 @@ import { RADIUS, SPACING } from '../theme/tokens';
 import { confirmAction, showAlert } from '../utils/alerts';
 import { surakshaStorage } from '../services/storage/asyncStorage';
 import { appLockService } from '../services/auth/appLockService';
+import {
+  getInstalledUpdateMetadata,
+  checkAndDownloadOtaUpdate,
+  applyDownloadedOtaUpdate,
+} from '../services/updates/otaService';
 
 interface SettingsScreenProps {
   onOpenFamily: () => void;
@@ -34,6 +39,29 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const { preferences, updatePreferences, updatePermission, language, setLanguage, familyMembers, clearLocalData } = useSecurity();
   const { user, logout, toggleBiometric } = useAuth();
   const { mode, setThemeMode, colors } = useTheme();
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const otaMeta = getInstalledUpdateMetadata();
+
+  const handleCheckOtaUpdate = async () => {
+    setCheckingUpdate(true);
+    try {
+      const res = await checkAndDownloadOtaUpdate();
+      if (res.status === 'DOWNLOADED') {
+        confirmAction(
+          'Update Ready',
+          'A compatible SURAKSHA AI update has been downloaded. Restart now to apply it?',
+          async () => {
+            await applyDownloadedOtaUpdate();
+          },
+          'Restart App'
+        );
+      } else {
+        showAlert('App Updates', res.message);
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const handleClearCache = () => {
     confirmAction(
@@ -320,8 +348,30 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </Text>
       </TouchableOpacity>
 
-      {/* Developer Diagnostics */}
-      {onOpenDiagnostics && (
+      {/* Safe OTA App Updates */}
+      <TouchableOpacity
+        onPress={handleCheckOtaUpdate}
+        disabled={checkingUpdate}
+        style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+        activeOpacity={0.8}
+      >
+        <View style={styles.sectionHeader}>
+          <Ionicons name="cloud-download-outline" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>
+            App Updates &amp; Version
+          </Text>
+          <View style={{ flex: 1 }} />
+          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primary }]}>
+            {checkingUpdate ? 'Checking...' : 'Check now'}
+          </Text>
+        </View>
+        <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 4 }]}>
+          Runtime v{otaMeta.runtimeVersion} · Channel: {otaMeta.channel} · Compatible JS/UI updates arrive over-the-air without reinstalling.
+        </Text>
+      </TouchableOpacity>
+
+      {/* Developer Diagnostics — strictly hidden in production builds */}
+      {__DEV__ && onOpenDiagnostics && (
         <TouchableOpacity
           onPress={onOpenDiagnostics}
           style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}

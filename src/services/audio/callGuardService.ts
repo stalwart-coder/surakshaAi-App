@@ -1,57 +1,74 @@
 /**
- * Suraksha AI — Call Guard Service (Live Audio Analysis)
+ * Suraksha AI — Centralized Live Call Guard & Audio Recording Manager
  *
- * MODE A: LIVE CALL GUARD
- * Records microphone in short chunks, sends to STT via backend,
- * then analyzes transcript for scam patterns.
+ * Fixes "Only one Recording object can be prepared at a given time" by:
+ * - Serializing all expo-av Audio.Recording prepare/start/stop/unload operations
+ *   through a strict async mutex queue.
+ * - Guaranteeing release of any existing recording object before creating a new one.
+ * - Handling screen unmount, AppState backgrounding, permission revocation,
+ *   audio interruptions, and repeated start/stop taps cleanly.
+ * - Surfacing real transcription/analysis results and honest errors (never silent failures).
  *
- * ANDROID REALITY:
- * - We can only capture microphone during active app foreground use.
- * - We CANNOT intercept actual phone call audio (Android 9+ blocks this).
- * - This works as a "parallel listener" — user puts phone on speaker, taps Guard.
- * - For WhatsApp/Telegram voice: user activates Guard BEFORE accepting.
- *
- * MODE B: AUDIO FILE SHARING
- * When user shares an audio/voice note to Suraksha AI from WhatsApp or Files,
- * we transcribe it and analyze for scam content.
+ * Android privacy note:
+ * - User-initiated foreground microphone capture only (requires speakerphone).
+ * - Android 9+ restricts internal cellular call audio capture by third-party apps.
  */
 import { Audio } from 'expo-av';
 import * as FileSystem from 'expo-file-system';
-import { PermissionsAndroid, Platform } from 'react-native';
-import { analyzeWithML } from '../mlNLP';
+import { AppState, AppStateStatus, PermissionsAndroid, Platform } from 'react-native';
 import { processThreatEvent } from '../alerts/threatAlertManager';
 import { submitAudioScan } from '../api/apiClient';
-import { SecurityAlert, AnalysisResult } from '../../types/security';
+import { AnalysisResult, SecurityAlert } from '../../types/security';
 
-export type CallGuardStatus = "IDLE" | "STARTING" | "ACTIVE" | "ANALYZING" | "STOPPED" | "ERROR";
+export type CallGuardStatus =
+  | 'IDLE'
+  | 'STARTING'
+  | 'ACTIVE'
+  | 'ANALYZING'
+  | 'STOPPED'
+  | 'ERROR';
 
-interface CallGuardCallbacks {
+export interface CallGuardCallbacks {
   onStatusChange: (status: CallGuardStatus) => void;
   onTranscript: (text: string) => void;
+  onAnalysisResult?: (result: AnalysisResult) => void;
   onThreatDetected: (alert: SecurityAlert, result: AnalysisResult) => void;
   onError: (message: string) => void;
 }
 
-let recording: Audio.Recording | null = null;
+const CHUNK_DURATION_MS = 8_000; // 8-second foreground audio chunks
+const RISK_ALERT_THRESHOLD = 45;
+
+let activeRecording: Audio.Recording | null = null;
 let isGuardActive = false;
+let sessionEpoch = 0;
 let chunkTimer: ReturnType<typeof setTimeout> | null = null;
 let accumulatedRiskScore = 0;
 let callbacks: CallGuardCallbacks | null = null;
+let appStateSub: { remove: () => void } | null = null;
+let operationLock: Promise<void> = Promise.resolve();
 
-const CHUNK_DURATION_MS = 15_000; // 15-second recording chunks
-const RISK_ACCUMULATION_THRESHOLD = 70; // fire alert when cumulative risk crosses this
+function runSerialized<T>(fn: () => Promise<T>): Promise<T> {
+  const next = operationLock.then(fn, fn);
+  operationLock = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
 
-/** Request microphone permission */
+/** Request microphone permission explicitly from user */
 export async function requestMicrophonePermission(): Promise<boolean> {
-  if (Platform.OS === "android") {
+  if (Platform.OS === 'android') {
     try {
       const result = await PermissionsAndroid.request(
         PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
         {
-          title: "Live Call Guard",
-          message: "Allow Suraksha AI to use the microphone to analyze speech for scam threats. Recording stops when you disable Call Guard.",
-          buttonPositive: "Allow",
-          buttonNegative: "Deny",
+          title: 'Live Call Guard',
+          message:
+            'Allow Suraksha AI to use your microphone while Live Call Guard is active on speakerphone.',
+          buttonPositive: 'Allow',
+          buttonNegative: 'Not Now',
         }
       );
       return result === PermissionsAndroid.RESULTS.GRANTED;
@@ -60,11 +77,11 @@ export async function requestMicrophonePermission(): Promise<boolean> {
     }
   }
   const { status } = await Audio.requestPermissionsAsync();
-  return status === "granted";
+  return status === 'granted';
 }
 
 export async function checkMicrophonePermission(): Promise<boolean> {
-  if (Platform.OS === "android") {
+  if (Platform.OS === 'android') {
     try {
       return await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
     } catch {
@@ -72,113 +89,232 @@ export async function checkMicrophonePermission(): Promise<boolean> {
     }
   }
   const { status } = await Audio.getPermissionsAsync();
-  return status === "granted";
+  return status === 'granted';
 }
 
-/** Transcribe audio file via the backend STT pipeline */
-async function transcribeAudioChunk(uri: string): Promise<string> {
+/** Safely stop & release any active Audio.Recording instance */
+async function releaseActiveRecording(): Promise<string | null> {
+  const rec = activeRecording;
+  activeRecording = null;
+  if (!rec) return null;
+
+  let uri: string | null = null;
   try {
-    // Use the shared apiClient submitAudioScan which:
-    // 1. Resolves content:// URIs to local file:// paths
-    // 2. Uses BACKEND_CANDIDATES (not hardcoded localhost)
-    // 3. Polls for async STT completion
-    const result = await submitAudioScan(
-      { uri, name: 'chunk.m4a', type: 'audio/m4a' },
-      'NO_HISTORY' // Don't persist intermediate Live Guard chunks
-    );
-    return result.inputContent || '';
+    uri = rec.getURI();
+  } catch {}
+  try {
+    const status = await rec.getStatusAsync();
+    if (status.isRecording || status.canRecord || !status.isDoneRecording) {
+      await rec.stopAndUnloadAsync();
+    }
   } catch {
-    // STT unavailable — return empty, caller handles silence
-    return '';
+    try {
+      await rec.stopAndUnloadAsync();
+    } catch {}
   }
+  try {
+    if (!uri) uri = rec.getURI();
+  } catch {}
+  return uri;
 }
 
-/** Start a single recording chunk */
-async function startChunk(cbs: CallGuardCallbacks): Promise<void> {
-  if (!isGuardActive) return;
+async function analyzeChunkAudio(uri: string): Promise<AnalysisResult> {
+  return await submitAudioScan(
+    { uri, name: `call_guard_${Date.now()}.m4a`, type: 'audio/m4a' },
+    'NO_HISTORY'
+  );
+}
 
+async function processChunkAndContinue(epoch: number): Promise<void> {
+  if (!isGuardActive || epoch !== sessionEpoch) return;
+
+  let uri: string | null = null;
   try {
-    cbs.onStatusChange("ACTIVE");
+    uri = await runSerialized(async () => releaseActiveRecording());
+  } catch {}
 
-    await Audio.setAudioModeAsync({
-      allowsRecordingIOS: true,
-      playsInSilentModeIOS: true,
-    });
+  if (!isGuardActive || epoch !== sessionEpoch) {
+    if (uri) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+    return;
+  }
 
-    const { recording: rec } = await Audio.Recording.createAsync(
-      Audio.RecordingOptionsPresets.HIGH_QUALITY
-    );
-    recording = rec;
+  if (uri) {
+    callbacks?.onStatusChange('ANALYZING');
+    try {
+      const scanResult = await analyzeChunkAudio(uri);
+      const transcript = (scanResult.inputContent || '').trim();
 
-    // After chunk duration, stop and analyze
-    chunkTimer = setTimeout(async () => {
-      if (!isGuardActive || !recording) return;
+      if (transcript.length > 0 && isGuardActive && epoch === sessionEpoch) {
+        callbacks?.onTranscript(transcript);
+        callbacks?.onAnalysisResult?.(scanResult);
 
-      await recording.stopAndUnloadAsync();
-      const uri = recording.getURI();
-      recording = null;
+        const eventRes = await processThreatEvent(
+          { source: 'Call', text: transcript, timestamp: Date.now() },
+          { alwaysAnalyze: true, scanType: 'CALL_GUARD' }
+        );
 
-      if (uri) {
-        cbs.onStatusChange("ANALYZING");
-        const transcript = await transcribeAudioChunk(uri);
-        // Clean up temp file
-        try { await FileSystem.deleteAsync(uri, { idempotent: true }); } catch {}
+        const finalResult = eventRes?.result || scanResult;
+        const effectiveScore = Math.max(scanResult.riskScore || 0, finalResult.riskScore || 0);
+        accumulatedRiskScore = Math.max(accumulatedRiskScore, effectiveScore);
 
-        if (transcript && transcript.trim().length > 5) {
-          cbs.onTranscript(transcript);
-
-          const result = await processThreatEvent(
-            { source: "Call", text: transcript, timestamp: Date.now() },
-            {
-              alwaysAnalyze: true,
-              scanType: "CALL_GUARD",
-              onNewAlert: (alert, res) => {
-                accumulatedRiskScore = Math.max(accumulatedRiskScore, res.riskScore);
-                if (accumulatedRiskScore >= RISK_ACCUMULATION_THRESHOLD) {
-                  cbs.onThreatDetected(alert, res);
-                }
-              },
-            }
-          );
+        if (effectiveScore >= RISK_ALERT_THRESHOLD && eventRes?.alert) {
+          callbacks?.onThreatDetected(eventRes.alert, finalResult);
         }
       }
+    } catch (err: any) {
+      const rawMsg = String(err?.message || '').toLowerCase();
+      // Ignore silent empty-speech chunks cleanly; surface genuine service/network errors
+      if (!rawMsg.includes('detect clear speech') && !rawMsg.includes('empty')) {
+        const friendly = rawMsg.includes('internet') || rawMsg.includes('unreachable')
+          ? 'Could not reach the speech analysis service. Check your internet connection.'
+          : err?.message || "We couldn't analyse this audio clip right now.";
+        callbacks?.onError(friendly);
+      }
+    } finally {
+      FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+    }
+  }
 
-      // Continue to next chunk if still active
-      if (isGuardActive) startChunk(cbs);
-    }, CHUNK_DURATION_MS);
-  } catch (e: any) {
-    cbs.onError("Microphone error: " + (e?.message || "Unknown error"));
-    cbs.onStatusChange("ERROR");
+  if (isGuardActive && epoch === sessionEpoch) {
+    await startSingleChunk(epoch);
   }
 }
 
-/** Start Live Call Guard */
+async function startSingleChunk(epoch: number): Promise<void> {
+  if (!isGuardActive || epoch !== sessionEpoch) return;
+
+  const hasPerm = await checkMicrophonePermission();
+  if (!hasPerm) {
+    isGuardActive = false;
+    callbacks?.onError('Microphone permission is required for Live Call Guard.');
+    callbacks?.onStatusChange('ERROR');
+    return;
+  }
+
+  try {
+    await runSerialized(async () => {
+      if (!isGuardActive || epoch !== sessionEpoch) return;
+
+      // Guarantee previous recorder is completely unloaded before preparing a new one
+      const leftoverUri = await releaseActiveRecording();
+      if (leftoverUri) {
+        FileSystem.deleteAsync(leftoverUri, { idempotent: true }).catch(() => {});
+      }
+
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: true,
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: false,
+        shouldDuckAndroid: true,
+      });
+
+      const { recording } = await Audio.Recording.createAsync(
+        Audio.RecordingOptionsPresets.HIGH_QUALITY
+      );
+
+      if (!isGuardActive || epoch !== sessionEpoch) {
+        activeRecording = recording;
+        const staleUri = await releaseActiveRecording();
+        if (staleUri) {
+          FileSystem.deleteAsync(staleUri, { idempotent: true }).catch(() => {});
+        }
+        return;
+      }
+
+      activeRecording = recording;
+    });
+
+    if (!isGuardActive || epoch !== sessionEpoch) return;
+
+    callbacks?.onStatusChange('ACTIVE');
+
+    if (chunkTimer) clearTimeout(chunkTimer);
+    chunkTimer = setTimeout(() => {
+      processChunkAndContinue(epoch);
+    }, CHUNK_DURATION_MS);
+  } catch (e: any) {
+    await runSerialized(async () => {
+      const uri = await releaseActiveRecording();
+      if (uri) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+    });
+    isGuardActive = false;
+    callbacks?.onError(
+      'Unable to start microphone monitoring right now. Close any other recording app and try again.'
+    );
+    callbacks?.onStatusChange('ERROR');
+  }
+}
+
+function attachAppStateGuard() {
+  detachAppStateGuard();
+  appStateSub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+    if (nextState !== 'active' && isGuardActive) {
+      stopCallGuard();
+    }
+  });
+}
+
+function detachAppStateGuard() {
+  if (appStateSub) {
+    appStateSub.remove();
+    appStateSub = null;
+  }
+}
+
+/** Start Live Call Guard safely (prevents duplicate concurrent starts) */
 export async function startCallGuard(cbs: CallGuardCallbacks): Promise<boolean> {
+  if (isGuardActive) {
+    callbacks = cbs;
+    return true;
+  }
+
   const hasPerm = await requestMicrophonePermission();
   if (!hasPerm) {
-    cbs.onError("Microphone permission denied. Enable it in Settings.");
+    cbs.onError('Microphone access was denied. Enable it in Android Settings to use Live Call Guard.');
+    cbs.onStatusChange('ERROR');
     return false;
   }
 
+  sessionEpoch += 1;
+  const currentEpoch = sessionEpoch;
   isGuardActive = true;
   accumulatedRiskScore = 0;
   callbacks = cbs;
-  cbs.onStatusChange("STARTING");
-  await startChunk(cbs);
-  return true;
+  attachAppStateGuard();
+  cbs.onStatusChange('STARTING');
+
+  await startSingleChunk(currentEpoch);
+  return isGuardActive;
 }
 
-/** Stop Live Call Guard */
+/** Stop Live Call Guard and release the microphone cleanly */
 export async function stopCallGuard(): Promise<void> {
+  sessionEpoch += 1;
   isGuardActive = false;
-  if (chunkTimer) { clearTimeout(chunkTimer); chunkTimer = null; }
-  if (recording) {
-    try { await recording.stopAndUnloadAsync(); } catch {}
-    recording = null;
+  detachAppStateGuard();
+
+  if (chunkTimer) {
+    clearTimeout(chunkTimer);
+    chunkTimer = null;
   }
+
+  await runSerialized(async () => {
+    const uri = await releaseActiveRecording();
+    if (uri) {
+      FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+    }
+    try {
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+      });
+    } catch {}
+  });
+
   accumulatedRiskScore = 0;
-  callbacks?.onStatusChange("STOPPED");
+  const cb = callbacks;
   callbacks = null;
+  cb?.onStatusChange('STOPPED');
 }
 
 export function isCallGuardActive(): boolean {

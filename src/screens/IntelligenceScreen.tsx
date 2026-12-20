@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { THREAT_ENCYCLOPEDIA } from '../constants/scamDatabase';
+import { fetchScamIntelligence, refreshScamIntelligence } from '../services/api/apiClient';
 import { useSecurity } from '../store/securityStore';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
@@ -12,6 +13,27 @@ export const IntelligenceScreen: React.FC<{ onBack?: () => void }> = ({ onBack }
   const { colors } = useTheme();
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(THREAT_ENCYCLOPEDIA[0].id);
+  const [cloudIntel, setCloudIntel] = useState<any>(null);
+  const [refreshingIntel, setRefreshingIntel] = useState(false);
+
+  useEffect(() => {
+    fetchScamIntelligence()
+      .then((res) => {
+        if (res?.intelligence) setCloudIntel(res.intelligence);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleRefreshIntel = async () => {
+    setRefreshingIntel(true);
+    try {
+      const res = await refreshScamIntelligence();
+      if (res?.intelligence) setCloudIntel(res.intelligence);
+    } catch {
+    } finally {
+      setRefreshingIntel(false);
+    }
+  };
 
   const filtered = THREAT_ENCYCLOPEDIA.filter((entry) => {
     const q = searchQuery.toLowerCase();
@@ -56,6 +78,51 @@ export const IntelligenceScreen: React.FC<{ onBack?: () => void }> = ({ onBack }
           style={[styles.searchInput, { color: colors.inputText }]}
         />
       </View>
+
+      {/* Versioned Cloud Scam Advisories */}
+      {cloudIntel && (
+        <View
+          style={{
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+            borderWidth: 1,
+            borderRadius: RADIUS.lg,
+            padding: SPACING.md,
+            marginBottom: SPACING.md,
+          }}
+        >
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={[TYPOGRAPHY.cardTitle, { color: colors.text }]}>
+              Official Advisories (v{cloudIntel.version})
+            </Text>
+            <TouchableOpacity onPress={handleRefreshIntel} disabled={refreshingIntel}>
+              <Text style={[TYPOGRAPHY.caption, { color: colors.primary, fontWeight: '700' }]}>
+                {refreshingIntel ? 'Checking...' : 'Check updates'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted, marginTop: 2, marginBottom: 8 }]}>
+            {cloudIntel.cadence} · Last updated: {new Date(cloudIntel.lastUpdated).toLocaleDateString()}
+          </Text>
+          {(cloudIntel.items || []).slice(0, 4).map((item: any) => (
+            <View
+              key={item.id}
+              style={{
+                paddingVertical: 6,
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: colors.border,
+              }}
+            >
+              <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>
+                {item.title} ({item.severity})
+              </Text>
+              <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
+                Source: {item.sourceName} · {item.recommendation}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
 
       {/* Encyclopedia Accordions */}
       <View style={{ gap: SPACING.md, marginTop: SPACING.xs }}>

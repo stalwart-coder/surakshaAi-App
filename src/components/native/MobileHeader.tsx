@@ -1,12 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import React, { useEffect, useState, useCallback } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSecurity } from '../../store/securityStore';
 import { useTheme } from '../../theme/ThemeContext';
 import { TYPOGRAPHY } from '../../theme/typography';
 import { RADIUS, SPACING } from '../../theme/tokens';
-import { isNotificationAccessGranted } from '../../services/native/notificationListenerModule';
+import {
+  getRealProtectionSnapshot,
+  ProtectionSnapshot,
+  subscribeProtectionRefresh,
+} from '../../services/monitoring/protectionStatusService';
 import { SurakshaLogo } from '../ui/SurakshaLogo';
 
 interface MobileHeaderProps {
@@ -36,26 +40,25 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   const { colors } = useTheme();
 
   const unreadAlerts = alerts.filter((a) => !a.isRead).length;
-  const [notifGranted, setNotifGranted] = useState<boolean>(Platform.OS !== 'android');
+  const [snapshot, setSnapshot] = useState<ProtectionSnapshot | null>(null);
+
+  const refreshStatus = useCallback(() => {
+    getRealProtectionSnapshot().then(setSnapshot).catch(() => {});
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    isNotificationAccessGranted()
-      .then((granted) => {
-        if (active) setNotifGranted(Platform.OS === 'android' ? granted : true);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [protectionActive]);
+    refreshStatus();
+    return subscribeProtectionRefresh(refreshStatus);
+  }, [refreshStatus, protectionActive]);
 
-  const trulyProtected = protectionActive && notifGranted;
-  const statusLabel = !notifGranted && Platform.OS === 'android'
-    ? 'Permission required'
-    : trulyProtected
-    ? 'Protection active'
-    : 'Protection paused';
+  const trulyProtected = snapshot?.state === 'ACTIVE_OPERATING';
+  const dotColor =
+    snapshot?.state === 'ACTIVE_OPERATING'
+      ? colors.success
+      : snapshot?.state === 'ERROR'
+      ? colors.danger
+      : colors.warning;
+  const statusLabel = snapshot?.label || (protectionActive ? 'Checking status...' : 'Protection paused');
 
   if (isSubView) {
     return (
@@ -127,7 +130,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
               <View
                 style={[
                   styles.statusDot,
-                  { backgroundColor: trulyProtected ? colors.success : colors.warning },
+                  { backgroundColor: dotColor },
                 ]}
               />
               <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>

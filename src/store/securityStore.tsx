@@ -120,7 +120,11 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ]);
 
         if (onboarding === 'true') setHasCompletedOnboarding(true);
-        if (protection === 'true') setProtectionActive(true);
+        if (protection !== 'false') {
+          setProtectionActive(true);
+        } else {
+          setProtectionActive(false);
+        }
 
         if (alertsRaw) {
           try {

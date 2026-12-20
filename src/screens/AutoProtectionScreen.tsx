@@ -21,6 +21,13 @@ import {
   openNotificationAccessSettings,
   syncAutoProtectionSettings,
 } from "../services/native/notificationListenerModule";
+import {
+  getRealProtectionSnapshot,
+  ProtectionSnapshot,
+  subscribeProtectionRefresh,
+} from "../services/monitoring/protectionStatusService";
+import { checkBackendHealth } from "../services/api/apiClient";
+import { useAuth } from "../store/authStore";
 import { registerSmsBackgroundTask, unregisterSmsBackgroundTask } from "../tasks/smsBackgroundTask";
 import { surakshaStorage, STORAGE_KEYS } from "../services/storage/asyncStorage";
 
@@ -68,34 +75,39 @@ export const AutoProtectionScreen: React.FC<AutoProtectionScreenProps> = ({
   onOpenDiagnostics,
 }) => {
   const { colors, isDark } = useTheme();
+  const { user } = useAuth();
   const [settings, setSettings] = useState<AutoProtectionSettings>(DEFAULT_SETTINGS);
   const [permissions, setPermissions] = useState<PermissionStatus>({
     sms: false,
     microphone: false,
     notifications: false,
   });
+  const [snapshot, setSnapshot] = useState<ProtectionSnapshot | null>(null);
+  const [cloudOnline, setCloudOnline] = useState<boolean | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadState = useCallback(async () => {
-    // 1. Load saved settings from persistent storage
     const saved = await surakshaStorage.getItem<AutoProtectionSettings>(STORAGE_KEYS.AUTO_SETTINGS);
     if (saved) setSettings(saved);
 
-    // 2. Check REAL Android native permissions
-    const [smsPerm, micPerm, notifPerm] = await Promise.all([
+    const [smsPerm, micPerm, notifPerm, snap, healthOk] = await Promise.all([
       checkSmsPermission(),
       checkMicrophonePermission(),
       isNotificationAccessGranted(),
+      getRealProtectionSnapshot(),
+      checkBackendHealth(),
     ]);
 
     setPermissions({ sms: smsPerm, microphone: micPerm, notifications: notifPerm });
+    setSnapshot(snap);
+    setCloudOnline(healthOk);
 
-    // 3. Sync settings to native Android Kotlin service SharedPreferences
     await syncAutoProtectionSettings(saved || DEFAULT_SETTINGS);
   }, []);
 
   useEffect(() => {
     loadState();
+    return subscribeProtectionRefresh(loadState);
   }, [loadState]);
 
   const saveSettings = async (updated: AutoProtectionSettings) => {
@@ -235,12 +247,12 @@ export const AutoProtectionScreen: React.FC<AutoProtectionScreenProps> = ({
           </TouchableOpacity>
         )}
         <View style={{ flex: 1 }}>
-          <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Notification Access</Text>
+          <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Protection Status</Text>
           <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
-            Background message checks via Android Notification Access
+            Live device screening &amp; background permissions
           </Text>
         </View>
-        {onOpenDiagnostics && (
+        {__DEV__ && onOpenDiagnostics && (
           <TouchableOpacity onPress={onOpenDiagnostics} style={[styles.diagHeaderBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Ionicons name="code-working" size={16} color={colors.primaryLight} />
             <Text style={[styles.diagHeaderBtnText, { color: colors.primaryLight }]}>Diag</Text>
@@ -248,29 +260,65 @@ export const AutoProtectionScreen: React.FC<AutoProtectionScreenProps> = ({
         )}
       </View>
 
-      {/* Real Permission Status Banner */}
+      {/* Honest 6-State Device Protection Banner */}
       <View
         style={[
           styles.permBanner,
           {
-            backgroundColor: permissions.notifications ? "rgba(34,197,94,0.1)" : "rgba(245,158,11,0.12)",
-            borderColor: permissions.notifications ? "#22c55e" : "#f59e0b",
+            backgroundColor:
+              snapshot?.state === "ACTIVE_OPERATING"
+                ? "rgba(34,197,94,0.1)"
+                : snapshot?.state === "ERROR"
+                ? "rgba(239,68,68,0.1)"
+                : "rgba(245,158,11,0.12)",
+            borderColor:
+              snapshot?.state === "ACTIVE_OPERATING"
+                ? "#22c55e"
+                : snapshot?.state === "ERROR"
+                ? "#ef4444"
+                : "#f59e0b",
           },
         ]}
       >
         <Ionicons
-          name={permissions.notifications ? "checkmark-circle" : "alert-circle"}
+          name={
+            snapshot?.state === "ACTIVE_OPERATING"
+              ? "checkmark-circle"
+              : snapshot?.state === "ERROR"
+              ? "close-circle"
+              : "alert-circle"
+          }
           size={20}
-          color={permissions.notifications ? "#22c55e" : "#f59e0b"}
+          color={
+            snapshot?.state === "ACTIVE_OPERATING"
+              ? "#22c55e"
+              : snapshot?.state === "ERROR"
+              ? "#ef4444"
+              : "#f59e0b"
+          }
         />
         <View style={{ flex: 1 }}>
-          <Text style={[styles.permBannerTitle, { color: permissions.notifications ? "#22c55e" : "#f59e0b" }]}>
-            {permissions.notifications ? "Notification Access Active" : "Notification Access Needed"}
+          <Text
+            style={[
+              styles.permBannerTitle,
+              {
+                color:
+                  snapshot?.state === "ACTIVE_OPERATING"
+                    ? "#22c55e"
+                    : snapshot?.state === "ERROR"
+                    ? "#ef4444"
+                    : "#f59e0b",
+              },
+            ]}
+          >
+            {snapshot?.headline || "Checking protection status..."}
           </Text>
           <Text style={[styles.permBannerDesc, { color: colors.text }]}>
-            {permissions.notifications
-              ? "Suraksha AI background service is actively monitoring enabled messaging notifications."
-              : "Grant Notification Access in Android Settings to enable automatic WhatsApp and Telegram scam scanning."}
+            {snapshot?.description || "Verifying Android permissions and background service..."}
+          </Text>
+          <Text style={[styles.permBannerDesc, { color: colors.textMuted, marginTop: 4 }]}>
+            Cloud service: {cloudOnline === true ? "Connected" : cloudOnline === false ? "Offline" : "Checking"} · Account: {user?.authMethod === "GUEST" ? "Guest Mode" : user?.email || "Signed In"}
+            {snapshot?.lastScanTimestamp ? ` · Last check: ${new Date(snapshot.lastScanTimestamp).toLocaleTimeString()}` : ""}
           </Text>
         </View>
       </View>
