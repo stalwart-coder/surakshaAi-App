@@ -658,12 +658,20 @@ export async function deleteEvidenceFromVault(id: string) {
 // ==========================================
 // AI ASSISTANT
 // ==========================================
-export async function sendAssistantMessage(message: string, sessionId = 'default') {
-  return await request('/assistant/chat', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, sessionId }),
-  });
+export async function sendAssistantMessage(
+  message: string,
+  sessionId = 'default',
+  language = 'auto'
+) {
+  return await request(
+    '/assistant/chat',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, sessionId, language }),
+    },
+    25000
+  );
 }
 
 export async function fetchAssistantHistory(sessionId = 'default') {

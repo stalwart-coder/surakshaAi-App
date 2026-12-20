@@ -585,7 +585,20 @@ const MainAppContent: React.FC = () => {
           ) : activeSubView === 'FAMILY' ? (
             <FamilyScreen />
           ) : activeSubView === 'ASSISTANT' ? (
-            <AssistantScreen initialPrompt={assistantInitialPrompt} />
+            <AssistantScreen
+              initialPrompt={assistantInitialPrompt}
+              onAction={(action) => {
+                if (action === 'OPEN_SOS') {
+                  handleOpenSOS();
+                } else if (action === 'OPEN_VAULT') {
+                  setActiveSubView('VAULT');
+                } else if (action === 'SCAN_LINK') {
+                  handleOpenScanType('LINK');
+                } else if (action === 'SCAN_TEXT') {
+                  handleOpenScanType('TEXT');
+                }
+              }}
+            />
           ) : activeSubView === 'HOW_TO_USE' ? (
             <HowToUseScreen onBack={() => setActiveSubView('NONE')} />
           ) : activeSubView === 'GUIDE_REPLAY' ? (

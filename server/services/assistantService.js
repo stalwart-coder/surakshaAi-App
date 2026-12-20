@@ -1,12 +1,10 @@
 /**
- * SURAKSHA AI Assistant — Official Provider-Independent Safety & Product Assistant
+ * SURAKSHA AI Assistant — Situational, Multilingual, Provider-Independent Digital Safety Assistant
  *
- * Architecture:
- * - Own product identity: "SURAKSHA AI Assistant" (never presented as Gemini)
- * - Retrieves official SURAKSHA AI knowledge base entries before responding
- * - Optional pluggable LLM provider via AI_PROVIDER (default: 'gemini' when GEMINI_API_KEY is set)
- * - Deterministic knowledge + safety fallback when no LLM provider is configured or reachable
- * - Strict safety rules: never claims to have run a scan, blocked a threat, or changed a setting
+ * - Never responds with a generic identity intro for real safety questions.
+ * - Detects Indian scripts (Hindi, Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada,
+ *   Malayalam, Punjabi, Odia, Assamese, Urdu) + Hinglish + English and maintains continuity.
+ * - Returns structured guidance, safe suggested responses, and real contextual app actions.
  */
 
 const { retrieveKnowledge, buildKnowledgeContext } = require('./surakshaKnowledgeBase');
@@ -15,34 +13,58 @@ const AI_PROVIDER = (process.env.AI_PROVIDER || 'gemini').toLowerCase();
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=';
 
-const SURAKSHA_SYSTEM_PROMPT = `You are the **SURAKSHA AI Assistant**, the official intelligent cyber-safety assistant built inside the SURAKSHA AI mobile application.
+function detectLanguage(text, preferredLang = 'auto') {
+  if (preferredLang && preferredLang !== 'auto') {
+    return preferredLang;
+  }
+  const s = String(text || '');
+  if (/[\u0980-\u09FF]/.test(s)) return 'bn'; // Bengali / Assamese
+  if (/[\u0B80-\u0BFF]/.test(s)) return 'ta'; // Tamil
+  if (/[\u0C00-\u0C7F]/.test(s)) return 'te'; // Telugu
+  if (/[\u0A80-\u0AFF]/.test(s)) return 'gu'; // Gujarati
+  if (/[\u0C80-\u0CFF]/.test(s)) return 'kn'; // Kannada
+  if (/[\u0D00-\u0D7F]/.test(s)) return 'ml'; // Malayalam
+  if (/[\u0A00-\u0A7F]/.test(s)) return 'pa'; // Punjabi
+  if (/[\u0B00-\u0B7F]/.test(s)) return 'or'; // Odia
+  if (/[\u0600-\u06FF]/.test(s)) return 'ur'; // Urdu
+  if (/[\u0900-\u097F]/.test(s)) return 'hi'; // Hindi / Marathi (Devanagari)
+  if (
+    /\b(koi|mujhe|mera|meri|mere|dhamki|paisa|paise|kaise|kya|karo|karoon|karna|nahi|hai|ho gaya|ho gya|bata|batao|madad|phone par|account band|kat gaye)\b/i.test(
+      s
+    )
+  ) {
+    return 'hi-Latn'; // Hinglish
+  }
+  return 'en';
+}
 
-## Identity Rules
-- Always identify yourself as **SURAKSHA AI Assistant**. Never identify as Gemini, Google, ChatGPT, or any generic third-party chatbot.
-- Respond naturally in the user's language (English, Hindi, or Hinglish).
-- Be calm, clear, concise, and practical — users may be stressed or panicking.
+function isIdentityQuestion(text) {
+  return /^\s*(who are you|what are you|introduce yourself|tum kaun ho|aap kaun ho|hi|hello|namaste|hey)\s*[?!.]*\s*$/i.test(
+    String(text || '').trim()
+  );
+}
 
-## Strict Safety & Honesty Rules
-1. Never claim that you performed a scan, blocked a threat, read a message, or changed a setting unless the user already completed that action in the app.
-2. Never fabricate legal advice, guarantee recovery of lost money, or invent app features not listed in the knowledge context.
-3. For financial/extortion emergencies, direct users to **1930** (National Cyber Crime Helpline), **cybercrime.gov.in**, or **112** (Emergency).
-4. Never advise users to open suspicious links, install APKs, or scan QR codes to "receive" money.
-5. Keep answers under 250 words and use numbered steps for action items.
+const SURAKSHA_SYSTEM_PROMPT = `You are **SURAKSHA AI Assistant**, the official digital safety assistant inside the SURAKSHA AI app for Indian users.
 
-## Official SURAKSHA AI Capabilities
-- On-device automatic SMS, WhatsApp & Telegram notification screening on Android (requires Notification Access).
-- Manual scanners: Message/Text, Link/URL (with redirect & spoofing checks), Image/Screenshot OCR (Tesseract.js), Audio transcription (AssemblyAI/Whisper), QR Code payload inspection, and Phone/UPI community lookup.
-- Activity history with type and risk-level filters (Safe, Low, Medium, High, Critical), Evidence Vault, Family Circle, and Guest Mode for offline scanning.`;
+## Critical Behavior Rules
+1. Answer the user's ACTUAL question immediately. Do NOT introduce yourself unless the user specifically asks who you are or just greets you.
+2. Reply in the SAME language the user writes in (English, Hindi, Hinglish, Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia, Assamese, or Urdu).
+3. For physical danger or active threats, prioritize immediate safety and **112** (Emergency Services).
+4. For financial cyber fraud, blackmail, sextortion, or hacked accounts, direct users to **1930** and **cybercrime.gov.in** and remind them to preserve evidence.
+5. Provide concrete numbered action steps and, when relevant, a calm safe response they can say or send.
+6. Never claim to have run a scan, blocked a threat, or contacted authorities. Never identify as Gemini or any third-party chatbot.
+7. Keep responses practical, calm, and under 250 words.`;
 
-async function callConfiguredLLM(message, conversationHistory, retrievedEntries) {
+async function callConfiguredLLM(message, conversationHistory, retrievedEntries, detectedLang) {
   if (AI_PROVIDER !== 'gemini' || !GEMINI_API_KEY) {
     throw new Error('NO_LLM_PROVIDER');
   }
 
   const kbContext = buildKnowledgeContext(retrievedEntries);
+  const langHint = `\nTarget reply language code: ${detectedLang}`;
   const systemText = kbContext
-    ? `${SURAKSHA_SYSTEM_PROMPT}\n\n## Relevant SURAKSHA AI Knowledge Context\n${kbContext}`
-    : SURAKSHA_SYSTEM_PROMPT;
+    ? `${SURAKSHA_SYSTEM_PROMPT}${langHint}\n\n## Relevant Safety Knowledge\n${kbContext}`
+    : `${SURAKSHA_SYSTEM_PROMPT}${langHint}`;
 
   const contents = [];
   for (const msg of (conversationHistory || []).slice(-8)) {
@@ -64,7 +86,7 @@ async function callConfiguredLLM(message, conversationHistory, retrievedEntries)
         temperature: 0.35,
         topK: 40,
         topP: 0.85,
-        maxOutputTokens: 550,
+        maxOutputTokens: 600,
       },
       safetySettings: [
         { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
@@ -86,47 +108,84 @@ async function callConfiguredLLM(message, conversationHistory, retrievedEntries)
   return text.trim();
 }
 
-function buildKnowledgeFallback(message, retrievedEntries) {
-  const lower = String(message || '').toLowerCase();
-  const isHindiHint = /\b(kya|kaise|mera|mere|bata|karo|bhai|paisa|paise|madad|nahi|hai|gaya)\b/i.test(lower);
+function buildSituationalFallback(message, retrievedEntries, detectedLang) {
+  const useHindi = detectedLang === 'hi' || detectedLang === 'hi-Latn';
 
   if (retrievedEntries.length > 0) {
     const primary = retrievedEntries[0];
+    const summary = useHindi && primary.summaryHi ? primary.summaryHi : primary.summaryEn;
+    const steps = useHindi && primary.stepsHi ? primary.stepsHi : primary.stepsEn;
+    const followUp = !useHindi && primary.followUpEn ? `\n\n${primary.followUpEn}` : '';
+
     return {
-      reply: `${primary.title}\n\n${primary.summary}`,
+      reply: `${primary.title}\n\n${summary}${followUp}`,
       isUrgent: Boolean(primary.urgent),
       recommendedHelpline: primary.helpline || null,
-      actionSteps: primary.steps || [],
+      actionSteps: steps || [],
+      suggestedResponse: primary.suggestedResponse || null,
+      contextualActions: primary.actions || [],
       usedFallback: true,
     };
   }
 
+  // Only introduce identity when the user actually greeted / asked who we are
+  if (isIdentityQuestion(message)) {
+    return {
+      reply: useHindi
+        ? 'Main SURAKSHA AI Assistant hoon. Aap mujhse kisi bhi dhamki bhare call, blackmail, hacked account, UPI/OTP scam, phishing link, ya phone security ke baare mein pooch sakte hain.'
+        : "I'm your SURAKSHA AI Assistant. Tell me what happened — threatening calls, blackmail, hacked accounts, suspicious links, OTP/UPI fraud, or general phone security — and I'll give you practical next steps.",
+      isUrgent: false,
+      recommendedHelpline: null,
+      actionSteps: [],
+      suggestedResponse: null,
+      contextualActions: [{ type: 'SCAN_TEXT', label: 'Scan a Message' }],
+      usedFallback: true,
+    };
+  }
+
+  // Never give a generic identity intro for a real safety question
   return {
-    reply: isHindiHint
-      ? 'Main SURAKSHA AI Assistant hoon. Kripya apni samasya ya suspicious message ke baare mein batayein — jaise OTP scam, fake link, QR code fraud, digital arrest, ya app ke kisi feature ke baare mein.'
-      : "I'm your SURAKSHA AI Assistant. Ask me about phishing links, UPI/QR scams, OTP leaks, digital arrest calls, malicious APKs, or how to use any SURAKSHA AI scanner.",
+    reply: useHindi
+      ? 'Aapki suraksha sabse pehle hai. Kripya kisi anjaan caller ya link par OTP, PIN, password ya paise share na karein. Agar immediate khatra hai to 112 par call karein, aur online/financial fraud ke liye 1930 ya cybercrime.gov.in par report karein. Aap thoda detail batayein (call, message, money loss, ya hacked account) taaki main exact steps bata sakoon.'
+      : 'Your safety comes first. Do not share OTPs, PINs, passwords, or send money to anyone unverified. If there is immediate physical danger, call 112. For online or financial cybercrime, call 1930 or report at cybercrime.gov.in. Tell me briefly whether this involves a threat, hacked account, suspicious link, or payment so I can give you exact steps.',
     isUrgent: false,
-    recommendedHelpline: null,
-    actionSteps: [
-      '1. Use Scan → Message, Link, Screenshot, QR Code, or Audio to inspect suspicious content.',
-      '2. Never share OTP, UPI PIN, or passwords with anyone over calls or messages.',
-      '3. For cyber fraud emergencies, call 1930 or visit cybercrime.gov.in.',
+    recommendedHelpline: '1930',
+    actionSteps: useHindi
+      ? [
+          '1. Koi OTP, UPI PIN, ya password share na karein.',
+          '2. Screenshots, phone numbers aur chat details ko Evidence Vault mein save karein.',
+          '3. Urgent help ke liye 112 (physical danger) ya 1930 (cyber fraud) par call karein.',
+        ]
+      : [
+          '1. Do not share OTPs, UPI PINs, or passwords, and pause any payments.',
+          '2. Preserve screenshots, phone numbers, URLs, and call times as evidence.',
+          '3. Call 112 for physical danger, or 1930 / cybercrime.gov.in for cyber fraud.',
+        ],
+    suggestedResponse: null,
+    contextualActions: [
+      { type: 'CALL_1930', label: 'Call 1930' },
+      { type: 'OPEN_PORTAL', label: 'cybercrime.gov.in' },
+      { type: 'SCAN_TEXT', label: 'Scan Message' },
     ],
     usedFallback: true,
   };
 }
 
-async function processAssistantQuery(message, conversationHistory = []) {
+async function processAssistantQuery(message, conversationHistory = [], options = {}) {
   const cleanMessage = String(message || '').trim();
   const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const preferredLang = options?.language || 'auto';
 
   if (!cleanMessage) {
     return {
       assistantName: 'SURAKSHA AI Assistant',
-      reply: 'Please type a cyber-safety question or ask how to use SURAKSHA AI.',
+      reply: 'Please describe your question or safety concern and I will help you with concrete next steps.',
       isUrgent: false,
       recommendedHelpline: null,
       actionSteps: [],
+      suggestedResponse: null,
+      contextualActions: [],
+      detectedLanguage: 'en',
       retrievedTopics: [],
       usedFallback: false,
       source: 'suraksha_assistant_kb',
@@ -134,18 +193,21 @@ async function processAssistantQuery(message, conversationHistory = []) {
     };
   }
 
+  const detectedLanguage = detectLanguage(cleanMessage, preferredLang);
   const retrievedEntries = retrieveKnowledge(cleanMessage);
   const retrievedTopics = retrievedEntries.map((e) => e.id);
+  const primary = retrievedEntries[0] || null;
 
   try {
-    const llmReply = await callConfiguredLLM(cleanMessage, conversationHistory, retrievedEntries);
+    const llmReply = await callConfiguredLLM(cleanMessage, conversationHistory, retrievedEntries, detectedLanguage);
     const lower = llmReply.toLowerCase();
     const isUrgent =
-      retrievedEntries.some((e) => e.urgent) ||
+      Boolean(primary?.urgent) ||
       lower.includes('immediately') ||
-      lower.includes('urgent') ||
+      lower.includes('112') ||
       lower.includes('1930');
-    const recommendedHelpline = llmReply.includes('1930') ? '1930' : llmReply.includes('112') ? '112' : null;
+    const recommendedHelpline =
+      primary?.helpline || (llmReply.includes('112') ? '112' : llmReply.includes('1930') ? '1930' : null);
     const actionSteps = (llmReply.match(/^\s*\d+\..+$/gm) || []).map((s) => s.trim());
 
     return {
@@ -154,16 +216,20 @@ async function processAssistantQuery(message, conversationHistory = []) {
       isUrgent,
       recommendedHelpline,
       actionSteps,
+      suggestedResponse: primary?.suggestedResponse || null,
+      contextualActions: primary?.actions || [],
+      detectedLanguage,
       retrievedTopics,
       usedFallback: false,
       source: 'suraksha_assistant_llm',
       timestamp,
     };
-  } catch (err) {
-    const fallback = buildKnowledgeFallback(cleanMessage, retrievedEntries);
+  } catch {
+    const fallback = buildSituationalFallback(cleanMessage, retrievedEntries, detectedLanguage);
     return {
       assistantName: 'SURAKSHA AI Assistant',
       ...fallback,
+      detectedLanguage,
       retrievedTopics,
       source: 'suraksha_assistant_kb',
       timestamp,
@@ -173,4 +239,5 @@ async function processAssistantQuery(message, conversationHistory = []) {
 
 module.exports = {
   processAssistantQuery,
+  detectLanguage,
 };

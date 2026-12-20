@@ -756,7 +756,7 @@ app.get('/api/storage/file/:ref', (req, res) => {
 
 app.post('/api/assistant/chat', authenticateToken, async (req, res) => {
   try {
-    const { message, sessionId = 'default' } = req.body;
+    const { message, sessionId = 'default', language = 'auto' } = req.body;
     if (!message || !message.trim()) {
       return res.status(400).json({ error: 'Message is required.' });
     }
@@ -769,8 +769,8 @@ app.post('/api/assistant/chat', authenticateToken, async (req, res) => {
     // Retrieve previous conversation context
     const history = db.getUserChatHistory(userId, sessionId);
 
-    // Run Assistant Service
-    const aiResponse = await processAssistantQuery(message, history);
+    // Run Assistant Service (situational + multilingual)
+    const aiResponse = await processAssistantQuery(message, history, { language });
 
     // Save Assistant Reply
     const savedReply = db.saveAssistantMessage({
@@ -790,6 +790,9 @@ app.post('/api/assistant/chat', authenticateToken, async (req, res) => {
       isUrgent: aiResponse.isUrgent,
       recommendedHelpline: aiResponse.recommendedHelpline,
       actionSteps: aiResponse.actionSteps,
+      suggestedResponse: aiResponse.suggestedResponse || null,
+      contextualActions: aiResponse.contextualActions || [],
+      detectedLanguage: aiResponse.detectedLanguage || 'en',
       retrievedTopics: aiResponse.retrievedTopics || [],
       usedFallback: !!aiResponse.usedFallback,
       source: aiResponse.source || (aiResponse.usedFallback ? 'suraksha_assistant_kb' : 'suraksha_assistant_llm'),
