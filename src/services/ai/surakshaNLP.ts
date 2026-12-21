@@ -12,6 +12,43 @@ export async function analyzeWithSurakshaNLP(
   const detectedLanguages = detectLanguages(cleanInput);
   const tactics = evaluateManipulationTactics(cleanInput);
 
+  // Emoji-only or short harmless greetings with emojis must always remain SAFE
+  const strippedText = cleanInput
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F\u200D]/gu, '')
+    .replace(/[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~।॥]+/g, ' ')
+    .trim();
+  const hasLinkOrApk = /(https?:\/\/|bit\.ly|tinyurl|\.apk|click\s*here)/i.test(cleanInput);
+  const isBenignGreeting =
+    !hasLinkOrApk &&
+    tactics.length === 0 &&
+    strippedText.length <= 40 &&
+    /^(hi|hii+|hello|hey|namaste|good\s*(morning|afternoon|evening|night)|gm|gn|ok|okay|thanks|thank\s*you|shukriya|dhanyawad|welcome|bye|see\s*you|take\s*care|tc|lol|haha+|nice|awesome|great|congrats|happy\s*birthday|love\s*you|miss\s*you|kaha\s*ho|theek\s*hai|haan|nahi)$/i.test(
+      strippedText
+    );
+
+  if ((!strippedText && !hasLinkOrApk) || isBenignGreeting) {
+    return {
+      id: `scan-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      type,
+      inputContent: cleanInput,
+      riskScore: 2,
+      riskLevel: 'SAFE',
+      scamCategory: 'Personal Communication',
+      categoryDescription: 'Ordinary greeting or emoji-only message with no scam cues.',
+      isScam: false,
+      detectedLanguages,
+      manipulationTactics: [],
+      reasons: [],
+      officialHelpline: 'National Cyber Helpline: 1930',
+      immediateAction: 'No action needed. Content appears safe.',
+      stepByStepPlaybook: [],
+      safeToRespond: true,
+      source: 'offline_heuristic',
+      modelVersion: 'SurakshaNLP-Heuristic-v2.1',
+    };
+  }
+
   let matchedCategory = 'General Communication';
   let categoryDescription = 'No immediate scam patterns detected in content structure.';
   let baseScore = 15;

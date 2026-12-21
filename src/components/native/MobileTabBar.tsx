@@ -30,8 +30,17 @@ const TABS: Array<{
 
 export const MobileTabBar: React.FC<MobileTabBarProps> = ({ activeTab, onSelectTab }) => {
   const insets = useSafeAreaInsets();
-  const { alerts } = useSecurity();
+  const { alerts, t } = useSecurity();
   const { colors } = useTheme();
+
+  const labelMap: Record<NativeTabType, string> = {
+    home: t.home,
+    scan: t.scan,
+    intel: t.activity,
+    protection: t.protection,
+    hub: t.profile,
+    sos: t.sos,
+  };
 
   const unreadAlerts = alerts.filter((a) => !a.isRead).length;
 
@@ -67,7 +76,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({ activeTab, onSelectT
               style={styles.tabItem}
               accessibilityRole="tab"
               accessibilityState={{ selected: isActive }}
-              accessibilityLabel={tab.label}
+              accessibilityLabel={labelMap[tab.key] || tab.label}
             >
               <View
                 style={[
@@ -98,7 +107,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({ activeTab, onSelectT
                 ]}
                 numberOfLines={1}
               >
-                {tab.label}
+                {labelMap[tab.key] || tab.label}
               </Text>
             </TouchableOpacity>
           );

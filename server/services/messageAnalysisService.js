@@ -271,6 +271,44 @@ function heuristicAnalyzeTextMessage(text) {
   const tactics = detectManipulationTactics(lower);
   const detectedEntities = extractEntities(content);
 
+  // Guard: Emoji-only, punctuation-only, or short harmless greetings with emojis
+  // must never be flagged as suspicious on their own.
+  const withoutEmojisAndPunct = content
+    .replace(/[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D]/gu, '')
+    .replace(/[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~।॥]+/g, ' ')
+    .trim();
+  const hasAnyLinkOrNumber =
+    detectedEntities.urls.length > 0 ||
+    detectedEntities.phoneNumbers.length > 0 ||
+    detectedEntities.upiIds.length > 0 ||
+    /(http|bit\.ly|tinyurl|\.apk|click\s*here)/i.test(content);
+  const isHarmlessGreeting =
+    !hasAnyLinkOrNumber &&
+    tactics.length === 0 &&
+    withoutEmojisAndPunct.length <= 40 &&
+    /^(hi|hii+|hello|hey|namaste|good\s*(morning|afternoon|evening|night)|gm|gn|ok|okay|thanks|thank\s*you|shukriya|dhanyawad|welcome|bye|see\s*you|take\s*care|tc|lol|haha+|nice|awesome|great|congrats|happy\s*birthday|hb|love\s*you|miss\s*you|kaha\s*ho|theek\s*hai|haan|ha|nahi|chal\s*bye|aaj\s*milte\s*hain)$/i.test(
+      withoutEmojisAndPunct
+    );
+
+  if ((!withoutEmojisAndPunct && !hasAnyLinkOrNumber) || isHarmlessGreeting) {
+    return {
+      riskLevel: 'SAFE',
+      riskScore: 2,
+      isScam: false,
+      scamCategory: 'Personal Communication',
+      detectedLanguages,
+      detectedEntities,
+      indicators: [],
+      manipulationTactics: [],
+      explanation: 'Ordinary greeting or emoji-only message with no scam indicators or suspicious links.',
+      immediateAction: 'No action needed. Content appears safe.',
+      stepByStepPlaybook: [],
+      officialSourceWarning: null,
+      source: 'offline_heuristic',
+      modelVersion: 'SurakshaNLP-Heuristic-v2.1',
+    };
+  }
+
   // Anti-false-positive checks for legitimate messages
   const hasSuspiciousLink = /(http|bit\.ly|tinyurl|\.apk|click\s*here)/i.test(content);
   const isLegitOtp =

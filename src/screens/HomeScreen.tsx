@@ -68,7 +68,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenAutoProtection,
 }) => {
   const insets = useSafeAreaInsets();
-  const { alerts, protectionActive, toggleProtection, dailyStats } = useSecurity();
+  const { alerts, protectionActive, toggleProtection, dailyStats, t } = useSecurity();
   const { colors } = useTheme();
 
   const [snapshot, setSnapshot] = useState<ProtectionSnapshot | null>(null);
@@ -148,14 +148,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       >
         <View style={{ flex: 1, paddingRight: SPACING.sm }}>
           <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: colors.text }]}>
-            Automatic Protection
+            {t.autoMonitoring}
           </Text>
           <Text style={[TYPOGRAPHY.caption, { color: needsAttention ? colors.warning : colors.textSecondary }]}>
             {!protectionActive
-              ? 'OFF — background SMS & alert checks paused'
+              ? t.protectionPaused
               : needsAttention
-              ? 'Protection needs attention — tap Fix permissions'
-              : 'ON — monitoring SMS, WhatsApp & Telegram'}
+              ? t.protectionAttention
+              : t.protectionActive}
           </Text>
         </View>
         <Switch
@@ -178,7 +178,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <Text style={[TYPOGRAPHY.statNumber, { color: colors.text }]}>
             {dailyStats.messagesAnalyzed}
           </Text>
-          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Scanned</Text>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>{t.messagesAnalyzed}</Text>
         </View>
         <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
         <View style={styles.statCell}>
@@ -190,73 +190,73 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           >
             {dailyStats.threatsBlocked}
           </Text>
-          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Flagged</Text>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>{t.threatsBlocked}</Text>
         </View>
         <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
         <View style={styles.statCell}>
           <Text style={[TYPOGRAPHY.statNumber, { color: colors.primary }]}>
             {dailyStats.linksInspected}
           </Text>
-          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Links checked</Text>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>{t.linksChecked}</Text>
         </View>
       </View>
 
       {/* 3. Main Actions */}
-      <SectionHeader title="Security checks" actionLabel="Full scanner" onActionPress={() => onOpenScanType('TEXT')} />
+      <SectionHeader title={t.scan} actionLabel={t.quickScanPrompt.split(' ')[0]} onActionPress={() => onOpenScanType('TEXT')} />
 
       <View style={styles.grid}>
         <View style={styles.gridItem}>
           <FeatureCard
-            title="Scan a Message"
-            subtitle="Check SMS or chat text"
+            title={t.scanText}
+            subtitle="SMS / chat"
             icon="chatbox-ellipses-outline"
             onPress={() => onOpenScanType('TEXT')}
           />
         </View>
         <View style={styles.gridItem}>
           <FeatureCard
-            title="Check a Link"
-            subtitle="Inspect suspicious URLs"
+            title={t.scanLink}
+            subtitle="URL"
             icon="link-outline"
             onPress={() => onOpenScanType('LINK')}
           />
         </View>
         <View style={styles.gridItem}>
           <FeatureCard
-            title="Check a Phone Number"
-            subtitle="Look up scam reports"
+            title={t.scanPhone}
+            subtitle="10-digit / UPI"
             icon="call-outline"
             onPress={() => onOpenScanType('PHONE')}
           />
         </View>
         <View style={styles.gridItem}>
           <FeatureCard
-            title="Check a UPI ID"
-            subtitle="Verify payment handles"
+            title="UPI ID"
+            subtitle="Payment handle"
             icon="wallet-outline"
             onPress={() => onOpenScanType('UPI')}
           />
         </View>
         <View style={styles.gridItem}>
           <FeatureCard
-            title="Scan a QR Code"
-            subtitle="Inspect UPI & URL QRs"
+            title={t.scanQr}
+            subtitle="UPI / URL QR"
             icon="qr-code-outline"
             onPress={() => onOpenScanType('QR')}
           />
         </View>
         <View style={styles.gridItem}>
           <FeatureCard
-            title="Scan a Screenshot"
-            subtitle="Read text from images"
+            title={t.scanScreenshot}
+            subtitle="OCR"
             icon="image-outline"
             onPress={() => onOpenScanType('SCREENSHOT')}
           />
         </View>
         <View style={styles.gridItem}>
           <FeatureCard
-            title="Scan Audio Message"
-            subtitle="Check voice recordings"
+            title={t.scanCall}
+            subtitle="Audio / Live"
             icon="mic-outline"
             onPress={() => onOpenScanType('CALL_GUARD')}
           />
@@ -264,7 +264,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       </View>
 
       {/* 4. Quick Tools */}
-      <SectionHeader title="Protection tools" actionLabel="How to use" onActionPress={onOpenGuide} />
+      <SectionHeader title={t.protection} actionLabel="?" onActionPress={onOpenGuide} />
       <View style={styles.quickToolsRow}>
         {onOpenVault && (
           <TouchableOpacity
@@ -273,7 +273,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             style={[styles.toolChip, { backgroundColor: colors.card, borderColor: colors.border }]}
           >
             <Ionicons name="folder-outline" size={18} color={colors.primary} />
-            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>Evidence Vault</Text>
+            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>{t.vault}</Text>
           </TouchableOpacity>
         )}
         {onOpenFamily && (
@@ -283,7 +283,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             style={[styles.toolChip, { backgroundColor: colors.card, borderColor: colors.border }]}
           >
             <Ionicons name="people-outline" size={18} color={colors.primary} />
-            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>Family Circle</Text>
+            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>{t.family}</Text>
           </TouchableOpacity>
         )}
         {onOpenAssistant && (
@@ -293,7 +293,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             style={[styles.toolChip, { backgroundColor: colors.card, borderColor: colors.border }]}
           >
             <Ionicons name="chatbubble-outline" size={18} color={colors.primary} />
-            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>Safety Assistant</Text>
+            <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>{t.assistant}</Text>
           </TouchableOpacity>
         )}
         <TouchableOpacity
@@ -302,12 +302,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           style={[styles.toolChip, { backgroundColor: colors.card, borderColor: colors.border }]}
         >
           <Ionicons name="call-outline" size={18} color={colors.warning} />
-          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>Suspicious Call Check</Text>
+          <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.text }]}>{t.emergencyButton}</Text>
         </TouchableOpacity>
       </View>
 
       {/* 5. Recent Activity */}
-      <SectionHeader title="Recent activity" actionLabel="View all" onActionPress={onOpenHistory} />
+      <SectionHeader title={t.activity} actionLabel={t.todayActivity} onActionPress={onOpenHistory} />
 
       {recentAlerts.length > 0 ? (
         <View style={styles.activityList}>

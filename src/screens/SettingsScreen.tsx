@@ -6,7 +6,6 @@ import { useAuth } from '../store/authStore';
 import { useTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING } from '../theme/tokens';
-import { SUPPORTED_LANGUAGES } from '../constants/translations';
 import { confirmAction, showAlert } from '../utils/alerts';
 import { surakshaStorage } from '../services/storage/asyncStorage';
 import { appLockService } from '../services/auth/appLockService';
@@ -41,7 +40,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onOpenAppUpdates,
   onOpenSOS,
 }) => {
-  const { preferences, updatePreferences, updatePermission, language, setLanguage, familyMembers, clearLocalData } = useSecurity();
+  const { preferences, updatePreferences, updatePermission, familyMembers, clearLocalData, t } = useSecurity();
   const { user, logout, toggleBiometric } = useAuth();
   const { mode, setThemeMode, colors } = useTheme();
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -289,41 +288,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </View>
       </View>
 
-      {/* Language Section */}
+      {/* Protection Summary (global language is controlled from the top bar) */}
       <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.sectionHeader}>
-          <Ionicons name="language" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
-          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>Language</Text>
+          <Ionicons name="shield-checkmark-outline" size={16} color={colors.primaryLight} style={{ marginRight: 6 }} />
+          <Text style={[TYPOGRAPHY.label, { color: colors.textSecondary }]}>{t.protection}</Text>
         </View>
-
-        <View style={styles.langGrid}>
-          {SUPPORTED_LANGUAGES.map((item) => {
-            const isSelected = language === item.code;
-            return (
-              <TouchableOpacity
-                key={item.code}
-                onPress={() => setLanguage(item.code)}
-                style={[
-                  styles.langBtn,
-                  {
-                    backgroundColor: isSelected ? colors.primaryMuted : colors.surface,
-                    borderColor: isSelected ? colors.primary : colors.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    TYPOGRAPHY.subTextMedium,
-                    { color: isSelected ? colors.primaryLight : colors.text },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {item.nativeLabel}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>
+          {t.protectionStatusDesc}
+        </Text>
       </View>
 
       {/* Security & App Lock */}
