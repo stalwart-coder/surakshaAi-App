@@ -7,6 +7,7 @@ import { VerificationChecklistNative } from '../components/native/VerificationCh
 import { saveEvidenceToVault } from '../services/api/apiClient';
 import { saveLocalEvidence } from '../services/storage/evidenceVault';
 import { useTheme } from '../theme/ThemeContext';
+import { useSecurity } from '../store/securityStore';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING } from '../theme/tokens';
 import { showAlert } from '../utils/alerts';
@@ -26,6 +27,7 @@ export const AnalysisResultScreen: React.FC<AnalysisResultScreenProps> = ({
   onAskAssistant,
 }) => {
   const { colors } = useTheme();
+  const { t } = useSecurity();
   const [isSaved, setIsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -105,7 +107,7 @@ Recommendation: ${result.immediateAction || 'Verify through an official source b
       <View style={styles.metaRow}>
         <View style={[styles.chip, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}>
           <Ionicons name="shield-outline" size={14} color={colors.primary} />
-          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>Scan Result</Text>
+          <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary }]}>{t.scan}</Text>
         </View>
         {result.detectedLanguages && result.detectedLanguages.length > 0 && (
           <View style={[styles.chip, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}>
@@ -300,7 +302,7 @@ Recommendation: ${result.immediateAction || 'Verify through an official source b
         <View style={styles.actionsRow}>
           <View style={{ flex: 1 }}>
             <SecondaryButton
-              label={isSaved ? 'Saved' : saving ? 'Saving...' : 'Save to Vault'}
+              label={isSaved ? t.safe : saving ? t.loading : t.saveEvidence}
               icon={isSaved ? 'bookmark' : 'bookmark-outline'}
               onPress={handleSaveToVault}
               disabled={saving || isSaved}
@@ -317,7 +319,7 @@ Recommendation: ${result.immediateAction || 'Verify through an official source b
 
         {onAskAssistant && (
           <SecondaryButton
-            label="Ask SURAKSHA AI Assistant"
+            label={t.assistant}
             icon="chatbubbles-outline"
             onPress={() => onAskAssistant(result)}
           />
@@ -325,7 +327,7 @@ Recommendation: ${result.immediateAction || 'Verify through an official source b
 
         {isHighOrCritical && onOpenSOS && (
           <PrimaryButton
-            label="Get Emergency Help (1930)"
+            label={t.callHelpline}
             icon="call-outline"
             variant="danger"
             onPress={onOpenSOS}

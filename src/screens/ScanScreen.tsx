@@ -63,7 +63,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
   sharedContent,
   onScanComplete,
 }) => {
-  const { incrementScanStats } = useSecurity();
+  const { incrementScanStats, t } = useSecurity();
   const { colors, isDark } = useTheme();
 
   const mapScanTypeToVector = (t: ScanType): 'TEXT' | 'LINK' | 'IMAGE' | 'AUDIO' | 'PHONE' | 'QR' =>
@@ -546,7 +546,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
     return (
       <View style={[styles.scanningContainer, { backgroundColor: colors.background }]}>
         <LoadingState
-          message={activeVector === 'LINK' ? 'Inspecting link...' : 'Analysing message...'}
+          message={t.analyzing}
           subMessage={currentStepMessage}
         />
       </View>
@@ -554,12 +554,12 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
   }
 
   const vectorTabs: { id: typeof activeVector; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-    { id: 'TEXT', label: 'Message', icon: 'chatbox-ellipses-outline' },
-    { id: 'LINK', label: 'Link', icon: 'link-outline' },
-    { id: 'IMAGE', label: 'Screenshot', icon: 'image-outline' },
-    { id: 'QR', label: 'QR Code', icon: 'qr-code-outline' },
-    { id: 'AUDIO', label: 'Audio', icon: 'mic-outline' },
-    { id: 'PHONE', label: 'Number / UPI', icon: 'call-outline' },
+    { id: 'TEXT', label: t.scanText, icon: 'chatbox-ellipses-outline' },
+    { id: 'LINK', label: t.scanLink, icon: 'link-outline' },
+    { id: 'IMAGE', label: t.scanScreenshot, icon: 'image-outline' },
+    { id: 'QR', label: t.scanQr, icon: 'qr-code-outline' },
+    { id: 'AUDIO', label: t.scanCall, icon: 'mic-outline' },
+    { id: 'PHONE', label: t.scanPhone, icon: 'call-outline' },
   ];
 
   return (
@@ -571,9 +571,9 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({
     >
       {/* Screen Header */}
       <View style={styles.topHeader}>
-        <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Scam Detection</Text>
+        <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>{t.scan}</Text>
         <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginTop: 2 }]}>
-          Check suspicious messages, links, screenshots, audio, or payment IDs.
+          {t.quickScanPrompt}
         </Text>
       </View>
 

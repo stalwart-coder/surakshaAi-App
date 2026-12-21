@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeContext';
+import { useSecurity } from '../store/securityStore';
 import { RADIUS, SPACING } from '../theme/tokens';
 import {
   prepareComplaintDraftApi,
@@ -97,6 +98,7 @@ const SCENARIOS = [
 
 export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const { colors, isDark } = useTheme();
+  const { t } = useSecurity();
   const [selectedScenario, setSelectedScenario] = useState(SCENARIOS[0]);
   const [checkedIndices, setCheckedIndices] = useState<number[]>([]);
   const [selectedBank, setSelectedBank] = useState<typeof BANK_FREEZE_DIRECTORY[0] | null>(null);
@@ -226,7 +228,7 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
           </View>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={styles.callCardMainHeading}>Call 1930 Cyber Helpline</Text>
+              <Text style={styles.callCardMainHeading}>{t.callHelpline}</Text>
               <View style={styles.tollFreeBadge}>
                 <Text style={styles.tollFreeBadgeText}>Toll-free</Text>
               </View>

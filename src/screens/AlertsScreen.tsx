@@ -20,15 +20,15 @@ export const AlertsScreen: React.FC<AlertsScreenProps> = ({
   onOpenIntelligence,
   onOpenHistory,
 }) => {
-  const { alerts, dailyStats } = useSecurity();
+  const { alerts, dailyStats, t } = useSecurity();
   const { colors } = useTheme();
   const [filterRisk, setFilterRisk] = useState<string>('ALL');
 
   const filters = [
-    { id: 'ALL', label: 'All' },
-    { id: 'CRITICAL', label: 'Critical' },
-    { id: 'HIGH', label: 'High' },
-    { id: 'SUSPICIOUS', label: 'Medium' },
+    { id: 'ALL', label: t.activity },
+    { id: 'CRITICAL', label: t.critical },
+    { id: 'HIGH', label: t.highRisk },
+    { id: 'SUSPICIOUS', label: t.suspicious },
   ];
 
   const filteredAlerts =
@@ -44,9 +44,9 @@ export const AlertsScreen: React.FC<AlertsScreenProps> = ({
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <View style={{ flex: 1 }}>
-            <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Activity & Alerts</Text>
+            <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>{t.alerts}</Text>
             <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginTop: 2 }]}>
-              {dailyStats.threatsBlocked} flagged · {dailyStats.messagesAnalyzed} messages checked
+              {dailyStats.threatsBlocked} {t.threatsBlocked} · {dailyStats.messagesAnalyzed} {t.messagesAnalyzed}
             </Text>
           </View>
           {onOpenIntelligence && (
@@ -55,7 +55,7 @@ export const AlertsScreen: React.FC<AlertsScreenProps> = ({
               style={[styles.guideBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
             >
               <Ionicons name="book-outline" size={16} color={colors.primary} />
-              <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primary }]}>Scam guide</Text>
+              <Text style={[TYPOGRAPHY.subTextMedium, { color: colors.primary }]}>{t.intel}</Text>
             </TouchableOpacity>
           )}
         </View>

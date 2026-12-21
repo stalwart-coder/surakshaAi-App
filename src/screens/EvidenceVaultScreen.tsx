@@ -25,6 +25,7 @@ import {
 import { RiskBadgeNative } from '../components/native/RiskBadgeNative';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../store/authStore';
+import { useSecurity } from '../store/securityStore';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING } from '../theme/tokens';
 import { confirmAction, showAlert } from '../utils/alerts';
@@ -35,6 +36,7 @@ import * as Sharing from 'expo-sharing';
 export const EvidenceVaultScreen: React.FC = () => {
   const { colors } = useTheme();
   const { user } = useAuth();
+  const { t } = useSecurity();
   const [evidenceList, setEvidenceList] = useState<StoredEvidenceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
@@ -226,7 +228,7 @@ export const EvidenceVaultScreen: React.FC = () => {
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <View style={styles.titleRow}>
-            <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>Evidence Vault</Text>
+            <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>{t.vault}</Text>
             <View style={[styles.encBadge, { backgroundColor: colors.primarySoft }]}>
               <Text style={[TYPOGRAPHY.caption, { color: colors.primary }]}>SHA-256</Text>
             </View>
