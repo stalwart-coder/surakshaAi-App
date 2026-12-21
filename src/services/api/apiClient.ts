@@ -49,6 +49,12 @@ export function isBackendConfigured(): boolean {
   return BACKEND_CANDIDATES.length > 0;
 }
 
+export const API_VERSION = 'v2';
+
+export async function fetchApiMeta() {
+  return await request('/v2/meta', {}, 8000);
+}
+
 export async function checkBackendHealth(): Promise<boolean> {
   if (BACKEND_CANDIDATES.length === 0) return false;
   try {

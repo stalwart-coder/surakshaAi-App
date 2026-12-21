@@ -46,6 +46,25 @@ app.use(
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
+// API Versioning Middleware:
+// Supports /api/v2/* cleanly while preserving /api/* (v1) for existing APK clients.
+app.use((req, res, next) => {
+  if (req.url.startsWith('/api/v2/')) {
+    req.apiVersion = 'v2';
+    req.originalVersionedUrl = req.url;
+    res.setHeader('X-Suraksha-API-Version', 'v2');
+    req.url = '/api/' + req.url.slice('/api/v2/'.length);
+  } else if (req.url === '/api/v2') {
+    req.apiVersion = 'v2';
+    res.setHeader('X-Suraksha-API-Version', 'v2');
+    req.url = '/api/meta';
+  } else if (req.url.startsWith('/api/')) {
+    req.apiVersion = 'v1';
+    res.setHeader('X-Suraksha-API-Version', 'v1');
+  }
+  next();
+});
+
 // Multer memory storage for validating buffers before saving to disk
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -176,7 +195,9 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: storage.ephemeralBlocked ? 'degraded' : 'ok',
     service: 'Suraksha AI Production Backend Service',
-    version: '3.0.0',
+    version: '3.1.0',
+    apiVersion: req.apiVersion || 'v1',
+    latestApiVersion: 'v2',
     timestamp: new Date().toISOString(),
     database: {
       mode: storage.mode,
@@ -195,6 +216,32 @@ app.get('/api/health', (req, res) => {
       totalScans: db.data.scans.length,
       totalEvidence: db.data.evidence.length,
     },
+  });
+});
+
+// Versioned API Metadata (/api/v2/meta and /api/meta)
+app.get('/api/meta', (req, res) => {
+  const storage = db.getStorageStatus();
+  const gemini = getGeminiConfigStatus();
+  res.json({
+    service: 'SURAKSHA AI API',
+    apiVersion: 'v2',
+    legacyPrefix: '/api',
+    versionedPrefix: '/api/v2',
+    backendVersion: '3.1.0',
+    latestAppVersion: '1.1.0',
+    minSupportedAppVersion: '1.0.0',
+    database: {
+      mode: storage.mode,
+      persistent: storage.persistent,
+      connected: storage.mongo.connected,
+    },
+    ai: {
+      provider: gemini.provider,
+      status: gemini.status,
+      keyFormat: gemini.keyFormat,
+    },
+    timestamp: new Date().toISOString(),
   });
 });
 

@@ -17,6 +17,7 @@ import {
   checkAndDownloadOtaUpdate,
   applyDownloadedOtaUpdate,
 } from '../services/updates/otaService';
+import { API_VERSION, fetchApiMeta } from '../services/api/apiClient';
 
 interface AppUpdatesScreenProps {
   onBack?: () => void;
@@ -28,11 +29,24 @@ export const AppUpdatesScreen: React.FC<AppUpdatesScreenProps> = () => {
   const { colors } = useTheme();
   const [meta] = useState(() => getInstalledUpdateMetadata());
   const [lastChecked, setLastChecked] = useState<string | null>(null);
+  const [serverMeta, setServerMeta] = useState<{ apiVersion?: string; backendVersion?: string; latestAppVersion?: string; persistent?: boolean } | null>(null);
   const [uiState, setUiState] = useState<UpdateUiState>(meta.supported ? 'IDLE' : 'UNSUPPORTED');
   const [statusMessage, setStatusMessage] = useState<string>(meta.message);
 
   useEffect(() => {
     getLastUpdateCheckTime().then(setLastChecked).catch(() => {});
+    fetchApiMeta()
+      .then((res) => {
+        if (res) {
+          setServerMeta({
+            apiVersion: res.apiVersion,
+            backendVersion: res.backendVersion,
+            latestAppVersion: res.latestAppVersion,
+            persistent: Boolean(res.database?.persistent),
+          });
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const handleCheckUpdates = async () => {
@@ -182,6 +196,13 @@ export const AppUpdatesScreen: React.FC<AppUpdatesScreenProps> = () => {
         </Text>
 
         <InfoRow label="App version" value={meta.appVersion} colors={colors} />
+        <InfoRow label="API version" value={serverMeta?.apiVersion || API_VERSION} colors={colors} />
+        {serverMeta?.backendVersion && (
+          <InfoRow label="Backend version" value={serverMeta.backendVersion} colors={colors} />
+        )}
+        {serverMeta?.latestAppVersion && (
+          <InfoRow label="Latest release" value={serverMeta.latestAppVersion} colors={colors} />
+        )}
         <InfoRow label="Native build" value={meta.nativeBuildVersion} colors={colors} />
         <InfoRow label="Runtime version" value={meta.runtimeVersion} colors={colors} />
         <InfoRow label="Update channel" value={meta.channel} colors={colors} />
