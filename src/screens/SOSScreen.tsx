@@ -254,7 +254,7 @@ export const SOSScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.broadcastTitle, { color: colors.text }]}>
-            Open Official Portal (cybercrime.gov.in)
+            {t.reportScam} (cybercrime.gov.in)
           </Text>
           <Text style={[styles.broadcastDesc, { color: colors.textMuted }]}>
             Ministry of Home Affairs official reporting &amp; acknowledgement tracking

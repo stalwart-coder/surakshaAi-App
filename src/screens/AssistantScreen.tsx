@@ -30,6 +30,7 @@ import {
   stopCallGuard,
 } from '../services/audio/callGuardService';
 import { useTheme } from '../theme/ThemeContext';
+import { useSecurity } from '../store/securityStore';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING, TOUCH_TARGET } from '../theme/tokens';
 import { confirmAction, showAlert } from '../utils/alerts';
@@ -124,9 +125,16 @@ export const AssistantScreen: React.FC<AssistantScreenProps> = ({
   onAction,
 }) => {
   const { colors } = useTheme();
+  const { language: appLanguage } = useSecurity();
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
   const [inputText, setInputText] = useState('');
-  const [selectedLang, setSelectedLang] = useState<string>('auto');
+  const [selectedLang, setSelectedLang] = useState<string>(appLanguage || 'auto');
+
+  useEffect(() => {
+    if (appLanguage && selectedLang !== 'auto') {
+      setSelectedLang(appLanguage);
+    }
+  }, [appLanguage]);
   const [isTyping, setIsTyping] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [lastUserQuery, setLastUserQuery] = useState<string | null>(null);

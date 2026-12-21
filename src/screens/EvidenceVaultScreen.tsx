@@ -234,7 +234,7 @@ export const EvidenceVaultScreen: React.FC = () => {
             </View>
           </View>
           <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginTop: 2 }]}>
-            Secure locker for saved scam messages and reports
+            {t.saveEvidence} — SHA-256
           </Text>
         </View>
 
@@ -273,7 +273,7 @@ export const EvidenceVaultScreen: React.FC = () => {
                 <View style={styles.cardTop}>
                   <View style={{ flex: 1 }}>
                     <View style={styles.caseRow}>
-                      <Text style={[TYPOGRAPHY.caption, { color: colors.primaryLight, fontWeight: '800', fontFamily: 'monospace' }]}>
+                      <Text style={[TYPOGRAPHY.caption, { color: colors.primaryLight, fontWeight: '600', fontFamily: 'monospace' }]}>
                         {item.caseReferenceId}
                       </Text>
                       <Text style={[TYPOGRAPHY.caption, { color: colors.textMuted }]}>• {item.dateAdded}</Text>
@@ -293,7 +293,7 @@ export const EvidenceVaultScreen: React.FC = () => {
 
                 {item.notes ? (
                   <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginBottom: SPACING.xs }]} numberOfLines={2}>
-                    <Text style={{ fontWeight: '800', color: colors.text }}>Notes: </Text>
+                    <Text style={{ fontWeight: '600', color: colors.text }}>Notes: </Text>
                     {item.notes}
                   </Text>
                 ) : null}
@@ -355,7 +355,7 @@ export const EvidenceVaultScreen: React.FC = () => {
 
                 {selectedItem.notes ? (
                   <Text style={[TYPOGRAPHY.subText, { color: colors.textSecondary, marginTop: 8 }]}>
-                    <Text style={{ fontWeight: '800', color: colors.text }}>Notes: </Text>
+                    <Text style={{ fontWeight: '600', color: colors.text }}>Notes: </Text>
                     {selectedItem.notes}
                   </Text>
                 ) : null}
