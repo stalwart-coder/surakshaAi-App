@@ -9,6 +9,7 @@ import {
   Switch,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSecurity } from '../store/securityStore';
 import { useTheme } from '../theme/ThemeContext';
@@ -92,6 +93,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   const handleToggleAutomaticProtection = async (nextVal: boolean) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     toggleProtection();
     await syncAutoProtectionSettings({
       smsProtection: nextVal,

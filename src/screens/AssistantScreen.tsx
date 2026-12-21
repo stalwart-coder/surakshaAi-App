@@ -31,6 +31,7 @@ import {
 } from '../services/audio/callGuardService';
 import { useTheme } from '../theme/ThemeContext';
 import { useSecurity } from '../store/securityStore';
+import { AssistantOrb3D } from '../components/ui/AssistantOrb3D';
 import { TYPOGRAPHY } from '../theme/typography';
 import { RADIUS, SPACING, TOUCH_TARGET } from '../theme/tokens';
 import { confirmAction, showAlert } from '../utils/alerts';
@@ -631,21 +632,7 @@ export const AssistantScreen: React.FC<AssistantScreenProps> = ({
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
           <View style={styles.titleRow}>
-            <View
-              style={[
-                styles.botIcon,
-                {
-                  backgroundColor: colors.primarySoft,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <Ionicons
-                name="shield-checkmark-outline"
-                size={18}
-                color={colors.primary}
-              />
-            </View>
+            <AssistantOrb3D size={42} active={isTyping} />
             <View>
               <Text style={[TYPOGRAPHY.screenTitle, { color: colors.text }]}>
                 SURAKSHA AI Assistant

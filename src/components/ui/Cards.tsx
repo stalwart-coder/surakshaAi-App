@@ -5,6 +5,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { RADIUS, SHADOWS, SPACING } from '../../theme/tokens';
 import { TYPOGRAPHY } from '../../theme/typography';
 import { RiskBadgeNative } from '../native/RiskBadgeNative';
+import { SecurityShield3D } from './SecurityShield3D';
 import { RiskLevel } from '../../types/security';
 
 export const FeatureCard: React.FC<{
@@ -171,13 +172,10 @@ export const SecurityStatusBanner: React.FC<{
       ]}
     >
       <View style={styles.statusHeader}>
-        <View style={[styles.statusBadgeWell, { backgroundColor: bg, borderColor: border }]}>
-          <Ionicons
-            name={isActive ? 'shield-checkmark-outline' : 'alert-circle-outline'}
-            size={22}
-            color={statusColor}
-          />
-        </View>
+        <SecurityShield3D
+          state={isActive ? 'active' : permissionMissing ? 'attention' : 'paused'}
+          size={58}
+        />
         <View style={{ flex: 1 }}>
           <View style={styles.statusDotRow}>
             <View style={[styles.dot, { backgroundColor: statusColor }]} />

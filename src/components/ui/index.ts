@@ -1,4 +1,6 @@
 export { SurakshaLogo } from './SurakshaLogo';
+export { SecurityShield3D } from './SecurityShield3D';
+export { AssistantOrb3D } from './AssistantOrb3D';
 export { PrimaryButton, SecondaryButton } from './Buttons';
 export { SectionHeader } from './SectionHeader';
 export { EmptyState, LoadingState, ErrorMessage } from './States';
