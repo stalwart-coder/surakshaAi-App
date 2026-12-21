@@ -201,15 +201,20 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         accessibilityLabel="App Updates and Version"
       >
         <View style={styles.sectionHeader}>
-          <Ionicons name="cloud-download-outline" size={18} color={colors.primary} style={{ marginRight: 8 }} />
+          <Ionicons name="cloud-download-outline" size={18} color={colors.primaryAccent} style={{ marginRight: 8 }} />
           <Text style={[TYPOGRAPHY.cardTitleSemibold, { color: colors.text }]}>
-            App Updates &amp; Version
+            {t.appUpdates}
           </Text>
           <View style={{ flex: 1 }} />
-          <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+          <View style={{ backgroundColor: colors.primaryMuted, paddingHorizontal: 8, paddingVertical: 3, borderRadius: RADIUS.full, marginRight: 6 }}>
+            <Text style={[TYPOGRAPHY.caption, { color: colors.primaryAccent, fontWeight: '600' }]}>
+              v{otaMeta.appVersion}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.primaryAccent} />
         </View>
         <Text style={[TYPOGRAPHY.caption, { color: colors.textSecondary, marginTop: 4 }]}>
-          v{otaMeta.appVersion} (Runtime {otaMeta.runtimeVersion}) · Channel: {otaMeta.channel} · Tap to check for updates
+          Runtime {otaMeta.runtimeVersion} · Channel: {otaMeta.channel} · {otaMeta.isEmbeddedLaunch ? 'Embedded' : 'OTA active'} · Tap to check for updates
         </Text>
       </TouchableOpacity>
 
