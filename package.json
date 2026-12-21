@@ -37,6 +37,7 @@
     "express": "^5.2.1",
     "form-data": "^4.0.6",
     "jsonwebtoken": "^9.0.3",
+    "mongodb": "^7.10.1",
     "multer": "^2.2.0",
     "node-fetch": "^3.3.2",
     "qrcode": "^1.5.4",
@@ -60,7 +61,10 @@
     "doctor": {
       "reactNativeDirectoryCheck": {
         "listUnknownPackages": false,
-        "exclude": ["expo-av", "clsx"]
+        "exclude": [
+          "expo-av",
+          "clsx"
+        ]
       }
     }
   },

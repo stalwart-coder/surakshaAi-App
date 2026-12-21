@@ -15,7 +15,7 @@ const { analyzeTextMessage } = require('./services/messageAnalysisService');
 const { analyzeUrl } = require('./services/linkAnalysisService');
 const { analyzeScreenshotImage } = require('./services/imageAnalysisService');
 const { analyzeAudioRecording } = require('./services/audioAnalysisService');
-const { processAssistantQuery } = require('./services/assistantService');
+const { processAssistantQuery, getGeminiConfigStatus } = require('./services/assistantService');
 const { runUnifiedScan } = require('./services/unifiedDetectionService');
 const {
   getLatestIntelligence,
@@ -171,11 +171,25 @@ function authenticateToken(req, res, next) {
 
 // Health Check
 app.get('/api/health', (req, res) => {
+  const storage = db.getStorageStatus();
+  const gemini = getGeminiConfigStatus();
   res.json({
-    status: 'ok',
+    status: storage.ephemeralBlocked ? 'degraded' : 'ok',
     service: 'Suraksha AI Production Backend Service',
     version: '3.0.0',
     timestamp: new Date().toISOString(),
+    database: {
+      mode: storage.mode,
+      persistent: storage.persistent,
+      connected: storage.mongo.connected,
+      configured: storage.mongo.configured,
+    },
+    ai: {
+      provider: gemini.provider,
+      configured: gemini.configured,
+      status: gemini.status,
+      keyFormat: gemini.keyFormat,
+    },
     stats: {
       totalUsers: db.data.users.length,
       totalScans: db.data.scans.length,
@@ -1290,7 +1304,13 @@ app.use((err, req, res, next) => {
 });
 
 // Start Server
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`🛡️ Suraksha AI Production Backend listening on port ${PORT}`);
-});
+(async () => {
+  const storageStatus = await db.initPersistentStorage();
+  const geminiStatus = getGeminiConfigStatus();
+  console.log(`[STARTUP] DB mode=${storageStatus.mode} persistent=${storageStatus.persistent}`);
+  console.log(`[STARTUP] Gemini provider=${geminiStatus.provider} status=${geminiStatus.status} keyFormat=${geminiStatus.keyFormat}`);
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`🛡️ Suraksha AI Production Backend listening on port ${PORT}`);
+  });
+})();
 

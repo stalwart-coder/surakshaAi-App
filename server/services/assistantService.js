@@ -10,8 +10,33 @@
 const { retrieveKnowledge, buildKnowledgeContext } = require('./surakshaKnowledgeBase');
 
 const AI_PROVIDER = (process.env.AI_PROVIDER || 'gemini').toLowerCase();
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=';
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.0-flash').trim();
+const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=`;
+
+/**
+ * Safe startup configuration validator — NEVER returns or logs the key value.
+ */
+function getGeminiConfigStatus() {
+  if (AI_PROVIDER !== 'gemini') {
+    return { provider: AI_PROVIDER, configured: false, keyFormat: 'not_applicable', status: 'disabled' };
+  }
+  if (!GEMINI_API_KEY) {
+    return { provider: 'gemini', configured: false, model: GEMINI_MODEL, keyFormat: 'missing', status: 'fallback_only' };
+  }
+  const keyFormat = GEMINI_API_KEY.startsWith('AIza')
+    ? 'ai_studio_standard'
+    : GEMINI_API_KEY.startsWith('AQ.')
+    ? 'unexpected_aq_prefix'
+    : 'unrecognized_prefix';
+  return {
+    provider: 'gemini',
+    configured: true,
+    model: GEMINI_MODEL,
+    keyFormat,
+    status: keyFormat === 'ai_studio_standard' ? 'configured' : 'verify_key_format',
+  };
+}
 
 function detectLanguage(text, preferredLang = 'auto') {
   if (preferredLang && preferredLang !== 'auto') {
@@ -76,34 +101,54 @@ async function callConfiguredLLM(message, conversationHistory, retrievedEntries,
   }
   contents.push({ role: 'user', parts: [{ text: message }] });
 
-  const response = await fetch(`${GEMINI_ENDPOINT}${GEMINI_API_KEY}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: systemText }] },
-      contents,
-      generationConfig: {
-        temperature: 0.35,
-        topK: 40,
-        topP: 0.85,
-        maxOutputTokens: 600,
-      },
-      safetySettings: [
-        { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
-        { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
-      ],
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
+  let response;
+  try {
+    response = await fetch(`${GEMINI_ENDPOINT}${GEMINI_API_KEY}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: systemText }] },
+        contents,
+        generationConfig: {
+          temperature: 0.35,
+          topK: 40,
+          topP: 0.85,
+          maxOutputTokens: 600,
+        },
+        safetySettings: [
+          { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+          { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+        ],
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (networkErr) {
+    const err = new Error('NETWORK_TIMEOUT');
+    err.code = networkErr?.name === 'TimeoutError' ? 'NETWORK_TIMEOUT' : 'NETWORK_ERROR';
+    throw err;
+  }
 
   if (!response.ok) {
-    throw new Error(`LLM_HTTP_${response.status}`);
+    const status = response.status;
+    const err = new Error(`LLM_HTTP_${status}`);
+    if (status === 401 || status === 403 || status === 400) {
+      err.code = 'INVALID_KEY_OR_AUTH';
+    } else if (status === 429) {
+      err.code = 'QUOTA_EXHAUSTED';
+    } else if (status >= 500) {
+      err.code = 'MODEL_UNAVAILABLE';
+    } else {
+      err.code = `LLM_HTTP_${status}`;
+    }
+    throw err;
   }
 
   const data = await response.json();
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text || !text.trim()) {
-    throw new Error('LLM_EMPTY');
+    const err = new Error('EMPTY_RESPONSE');
+    err.code = 'EMPTY_RESPONSE';
+    throw err;
   }
   return text.trim();
 }
@@ -224,11 +269,13 @@ async function processAssistantQuery(message, conversationHistory = [], options 
       source: 'suraksha_assistant_llm',
       timestamp,
     };
-  } catch {
+  } catch (llmErr) {
+    const reasonCode = llmErr?.code || llmErr?.message || 'LLM_UNAVAILABLE';
     const fallback = buildSituationalFallback(cleanMessage, retrievedEntries, detectedLanguage);
     return {
       assistantName: 'SURAKSHA AI Assistant',
       ...fallback,
+      fallbackReason: reasonCode === 'NO_LLM_PROVIDER' ? 'NOT_CONFIGURED' : reasonCode,
       detectedLanguage,
       retrievedTopics,
       source: 'suraksha_assistant_kb',
@@ -240,4 +287,5 @@ async function processAssistantQuery(message, conversationHistory = [], options 
 module.exports = {
   processAssistantQuery,
   detectLanguage,
+  getGeminiConfigStatus,
 };

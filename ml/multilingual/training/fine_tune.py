@@ -27,6 +27,8 @@ def main():
     parser = argparse.ArgumentParser(description="Fine-tune SURAKSHA AI multilingual classifier")
     parser.add_argument("--config", default="ml/multilingual/training/config.yaml")
     parser.add_argument("--dry-run", action="store_true", help="Validate config and dataset paths only")
+    parser.add_argument("--resume-from-checkpoint", default=None, help="Path to saved checkpoint to resume training")
+    parser.add_argument("--max-steps", type=int, default=-1, help="Optional cap for quick CPU smoke tests")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
@@ -41,6 +43,7 @@ def main():
     if args.dry_run:
         print(f"[DRY RUN] Base model: {cfg['base_model']} ({cfg['license']})")
         print(f"[DRY RUN] LoRA r={cfg['lora']['r']} alpha={cfg['lora']['lora_alpha']}")
+        print(f"[DRY RUN] Resume checkpoint: {args.resume_from_checkpoint or 'none'}")
         return
 
     import torch
@@ -56,7 +59,13 @@ def main():
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     use_fp16 = bool(cfg["training"]["fp16"] and device == "cuda")
-    print(f"[TRAIN] Device={device} fp16={use_fp16} base_model={cfg['base_model']}")
+    if device == "cuda":
+        gpu_name = torch.cuda.get_device_name(0)
+        cuda_ver = torch.version.cuda
+        print(f"[ENV] GPU detected: {gpu_name} (CUDA {cuda_ver}) fp16={use_fp16}")
+    else:
+        print("[ENV] No CUDA GPU detected — running in CPU fallback mode (use --max-steps for quick smoke tests).")
+    print(f"[TRAIN] Device={device} base_model={cfg['base_model']}")
 
     data_files = {
         "train": os.path.normpath(os.path.join(base_dir, cfg["dataset"]["train_csv"])),
@@ -104,8 +113,10 @@ def main():
         warmup_ratio=cfg["training"]["warmup_ratio"],
         eval_strategy="epoch",
         save_strategy="epoch",
+        save_total_limit=2,
         load_best_model_at_end=True,
         metric_for_best_model="eval_loss",
+        max_steps=args.max_steps,
         fp16=use_fp16,
         seed=cfg["training"]["seed"],
         report_to="none",
@@ -118,7 +129,7 @@ def main():
         eval_dataset=tokenized["validation"],
         callbacks=[EarlyStoppingCallback(early_stopping_patience=cfg["training"]["early_stopping_patience"])],
     )
-    trainer.train()
+    trainer.train(resume_from_checkpoint=args.resume_from_checkpoint)
 
     os.makedirs(output_dir, exist_ok=True)
     trainer.save_model(output_dir)

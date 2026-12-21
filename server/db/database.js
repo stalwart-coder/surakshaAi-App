@@ -1,12 +1,16 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { MongoAdapter } = require('./mongoAdapter');
 
 const DB_DIR = path.join(__dirname, '../../data');
 const DB_FILE = path.join(DB_DIR, 'suraksha_db.json');
 
-// Ensure DB directory exists
-if (!fs.existsSync(DB_DIR)) {
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const ALLOW_JSON_DEV_DB = process.env.ALLOW_JSON_DEV_DB === 'true' || !IS_PRODUCTION;
+
+// Ensure DB directory exists only when local JSON dev fallback is allowed
+if (ALLOW_JSON_DEV_DB && !fs.existsSync(DB_DIR)) {
   fs.mkdirSync(DB_DIR, { recursive: true });
 }
 
@@ -32,25 +36,88 @@ const initialSchema = {
 
 class Database {
   constructor() {
+    this.mongo = new MongoAdapter();
+    this.storageMode = this.mongo.isConfigured()
+      ? 'mongodb_pending'
+      : ALLOW_JSON_DEV_DB
+      ? 'json_dev'
+      : 'unconfigured_production';
     this.data = this.load();
   }
 
-  load() {
-    try {
-      if (fs.existsSync(DB_FILE)) {
-        const raw = fs.readFileSync(DB_FILE, 'utf8');
-        const parsed = JSON.parse(raw);
-        // Non-destructive schema migration: preserve existing data and ensure new collections exist
-        return { ...JSON.parse(JSON.stringify(initialSchema)), ...parsed };
+  async initPersistentStorage() {
+    if (!this.mongo.isConfigured()) {
+      if (IS_PRODUCTION && !ALLOW_JSON_DEV_DB) {
+        this.storageMode = 'unconfigured_production';
+        console.error(
+          '[DB] CRITICAL: MONGODB_URI is not set in production. Ephemeral JSON writes are disabled.'
+        );
+      } else {
+        this.storageMode = 'json_dev';
       }
-    } catch (e) {
-      console.error('Error loading DB, creating fresh state', e);
+      return this.getStorageStatus();
     }
-    this.save(initialSchema);
+
+    const connected = await this.mongo.connect();
+    if (!connected) {
+      this.storageMode = 'mongodb_error';
+      console.error('[DB] CRITICAL: MongoDB connection failed:', this.mongo.getStatus().error);
+      return this.getStorageStatus();
+    }
+
+    const loaded = await this.mongo.loadAllCollections();
+    if (loaded) {
+      this.data = { ...JSON.parse(JSON.stringify(initialSchema)), ...loaded };
+    }
+    this.storageMode = 'mongodb_atlas';
+    console.log(`[DB] Connected to MongoDB Atlas (db: ${this.mongo.dbName})`);
+    return this.getStorageStatus();
+  }
+
+  getStorageStatus() {
+    return {
+      mode: this.storageMode,
+      persistent: this.storageMode === 'mongodb_atlas',
+      ephemeralBlocked: this.storageMode === 'unconfigured_production',
+      mongo: this.mongo.getStatus(),
+    };
+  }
+
+  async flush() {
+    if (this.mongo && this.mongo.connected) {
+      await this.mongo.flush();
+    }
+  }
+
+  load() {
+    if (ALLOW_JSON_DEV_DB) {
+      try {
+        if (fs.existsSync(DB_FILE)) {
+          const raw = fs.readFileSync(DB_FILE, 'utf8');
+          const parsed = JSON.parse(raw);
+          // Non-destructive schema migration: preserve existing data and ensure new collections exist
+          return { ...JSON.parse(JSON.stringify(initialSchema)), ...parsed };
+        }
+      } catch (e) {
+        console.error('Error loading DB, creating fresh state', e);
+      }
+      this.save(initialSchema);
+    }
     return JSON.parse(JSON.stringify(initialSchema));
   }
 
   save(dataToSave = this.data) {
+    if (this.mongo && this.mongo.connected) {
+      this.mongo.enqueueSync(dataToSave);
+      return;
+    }
+
+    // Never silently write production data to an ephemeral JSON file
+    if (!ALLOW_JSON_DEV_DB) {
+      console.warn('[DB] Skipping ephemeral JSON write because NODE_ENV=production and MongoDB is not connected.');
+      return;
+    }
+
     try {
       const tmpFile = `${DB_FILE}.tmp`;
       fs.writeFileSync(tmpFile, JSON.stringify(dataToSave, null, 2), 'utf8');
